@@ -39,7 +39,7 @@ Each write updates the line of its note in the same transaction. A note written 
 
 ## Instructions to agents
 
-`instructions.md` is what an agent receives when it connects over MCP (`instructions` in the answer to `initialize`), with the list of its own spaces and rights. It is in French, like the index, because the teams write their notes in French. Its first paragraph stands alone within 512 characters, but the names of the spaces come after it. The whole stays under 3000 with a few spaces, and each space adds about 40: Claude Code cuts it at 4096, about fifty spaces. An agent that calls the HTTP API must be given this file by its team.
+`instructions.md` is what an agent receives when it connects over MCP (`instructions` in the answer to `initialize`), with the list of its own spaces and rights. It is in French, like the index, because the teams write their notes in French. Its first paragraph stands alone within 512 characters, but the names of the spaces come after it. The whole stays under 3000 with a few spaces, and each space adds about 40: Claude Code cuts it at 4096, about forty spaces. It names the projects this memory is for: the service cannot see which project an agent works on, so connect it project by project, never for a whole machine, and change that list for another set of teams. An agent that calls the HTTP API must be given this file by its team.
 
 `knowledge_index` is marked `anthropic/alwaysLoad`: Claude Code shows it to the model at once and keeps the other tools behind its tool search. Smaller models still forget the memory unless the project's `CLAUDE.md` or `AGENTS.md` names it, in one line:
 
