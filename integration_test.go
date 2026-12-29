@@ -140,8 +140,11 @@ func TestSpaceSize(t *testing.T) {
 		t.Fatal(err)
 	}
 	size := func(space string) (n int64) {
-		if err := db.Update(func(tx Tx) (err error) { n, err = tx.Size("kb2/" + space + "/"); return }); err != nil {
-			t.Fatal(err)
+		w := httptest.NewRecorder()
+		Service{DB: db, Agents: map[[32]byte]Actor{{}: a}}.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		_, sample, found := strings.Cut(w.Body.String(), fmt.Sprintf("mnemosyne_space_bytes{space=%q} ", space))
+		if _, err := fmt.Sscan(sample, &n); w.Code != 200 || !found || err != nil {
+			t.Fatal(w.Code, w.Body)
 		}
 		return n
 	}

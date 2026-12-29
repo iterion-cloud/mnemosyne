@@ -21,7 +21,7 @@ Follow nonempty `cursor` values, including after empty search pages. Persist `ch
 
 ## Operations
 
-The container listens on port 8080 without TLS. Use an isolated network only. `GET /readyz` checks database access. Set `FDB_CLUSTER_FILE` and `AGENTS_FILE` to readable file paths. The latter is a JSON array with a unique `ID`, a unique `Digest` (hex SHA-256 of a high-entropy bearer credential), and `Spaces` mapping space names to `read` or `write`. Do not log credentials or commit policies.
+The container listens on port 8080 without TLS. Use an isolated network only. `GET /readyz` checks database access. `GET /metrics` gives Prometheus the size of every space the policy opens, `mnemosyne_space_bytes{space}`, and the size above which writes are refused, `mnemosyne_space_limit_bytes`. Neither takes a credential: a proxy must route `/mcp` and `/v1/knowledge` only. Set `FDB_CLUSTER_FILE` and `AGENTS_FILE` to readable file paths. The latter is a JSON array with a unique `ID`, a unique `Digest` (hex SHA-256 of a high-entropy bearer credential), and `Spaces` mapping space names to `read` or `write`. Do not log credentials or commit policies.
 
 Replace policy files atomically, then signal each process with SIGHUP. Invalid reloads refuse traffic until a valid reload. Requests already underway may finish. On SIGTERM a replica serves for 5 more seconds, then finishes open requests for up to 20 seconds. Verify each replica separately before considering a revocation effective.
 

@@ -100,13 +100,14 @@ func pack(v any) []byte {
 	}
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
+func spaceRoot(space string) string { return "kb2/" + space + "/" }
 func (s Service) Do(a Actor, in Input) (Result, error) {
 	var out Result
 	role := a.Spaces[in.Space]
 	if !name.MatchString(a.ID) || !name.MatchString(in.Space) || (role != "read" && role != "write") {
 		return out, forbidden
 	}
-	root := "kb2/" + in.Space + "/"
+	root := spaceRoot(in.Space)
 	key := in.Page + "/" + in.Block + "/"
 	switch in.Action {
 	case "changes", "export", "history", "search":

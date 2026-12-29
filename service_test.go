@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http/httptest"
@@ -186,6 +187,75 @@ func TestSpaceLimit(t *testing.T) {
 	call("append", "one", 200)
 	if body := call("read", "", 200); !strings.Contains(body, `"text":"x"`) {
 		t.Fatal("refused write applied: " + body)
+	}
+}
+
+type failing struct{ Tx }
+
+func (failing) Size(string) (int64, error) { return 0, errors.New("storage down") }
+
+type failingStore struct{ Store }
+
+func (s failingStore) Update(fn func(Tx) error) error {
+	return s.Store.Update(func(tx Tx) error { return fn(failing{tx}) })
+}
+
+// The alerts read this page: it must tell what the write gate sees, for every open space.
+func TestMetrics(t *testing.T) {
+	writer := Actor{"w", map[string]string{"notes": "write", "archive": "read"}}
+	agents := map[[32]byte]Actor{{1}: writer, {2}: {"r", map[string]string{"notes": "read"}}}
+	db := &memory{data: records{}}
+	scrape := func(db Store, status int) string {
+		t.Helper()
+		w := httptest.NewRecorder()
+		Service{DB: db, Agents: agents}.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		if w.Code != status {
+			t.Fatalf("got %d want %d: %s", w.Code, status, w.Body)
+		}
+		if status == 200 && w.Header().Get("Content-Type") != "text/plain; version=0.0.4; charset=utf-8" {
+			t.Fatal(w.Header())
+		}
+		return w.Body.String()
+	}
+	write := func(db Store, space, op string) error {
+		_, err := Service{DB: db}.Do(Actor{"w", map[string]string{space: "write"}}, Input{Action: "append", Space: space, Page: "p", Block: "b", Op: op, Text: "text"})
+		return err
+	}
+	for _, space := range []string{"notes", "closed"} {
+		if err := write(db, space, "one"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stored int
+	for k, v := range db.data {
+		if strings.HasPrefix(k, "kb2/notes/") {
+			stored += len(k) + len(v)
+		}
+	}
+	samples := func(page string) (out []string) {
+		for line := range strings.Lines(page) {
+			if !strings.HasPrefix(line, "#") {
+				out = append(out, strings.TrimSpace(line))
+			}
+		}
+		return out
+	}
+	want := []string{"mnemosyne_space_limit_bytes 2147483648", `mnemosyne_space_bytes{space="archive"} 0`, fmt.Sprintf(`mnemosyne_space_bytes{space="notes"} %d`, stored)}
+	if got := samples(scrape(db, 200)); stored == 0 || !slices.Equal(got, want) {
+		t.Fatalf("got %q want %q", got, want)
+	}
+	// The write gate closes at the very size the page shows above the limit.
+	for n, refused := range map[int64]error{spaceLimit: nil, spaceLimit + 1: full} {
+		at := &sizedStore{db, n}
+		if page := scrape(at, 200); !strings.Contains(page, fmt.Sprintf(`{space="notes"} %d`, n)) {
+			t.Fatal(page)
+		}
+		if err := write(at, "notes", fmt.Sprint(n)); err != refused {
+			t.Fatalf("size %d: %v", n, err)
+		}
+	}
+	if page := scrape(failingStore{db}, 503); strings.Contains(page, "mnemosyne_") {
+		t.Fatal("partial page: " + page)
 	}
 }
 

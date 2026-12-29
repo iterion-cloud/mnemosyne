@@ -86,6 +86,7 @@ func (s Service) Handler() http.Handler {
 		}
 		w.WriteHeader(204)
 	})
+	mux.HandleFunc("GET /metrics", s.serveMetrics)
 	// Bind the principal outside tool arguments; no session state between requests.
 	handlers := map[string]http.Handler{}
 	slots := map[string]chan struct{}{}
