@@ -98,6 +98,9 @@ func guide(a Actor) string {
 	return strings.Replace(instructions, "{{espaces}}", strings.Join(spaces, ", "), 1)
 }
 
+// An agent that stops at a partial answer concludes that there is nothing more.
+const goOn = "While the answer has a cursor, even without events, send it back to get what follows."
+
 // Each description starts with the words an agent would search a tool with.
 var tools = []struct {
 	action, description string
@@ -105,14 +108,17 @@ var tools = []struct {
 }{
 	{"index", "Shared memory index: one line per note, folder by folder. Call it before starting a task, an investigation or a choice of method, then read the notes that matter. Give page to open one folder.", false},
 	{"read", "Read one note of the shared memory. Keep its id: replace and archive need it as base.", false},
-	{"search", "Search the shared memory for notes whose name or text holds all the words of query. Give page to stay in one folder. While the answer has a cursor, notes remain to be searched.", false},
+	{"search", "Search the shared memory for notes whose name or text holds all the words of query. Case and accents do not count. Give page to stay in one folder. " + goOn, false},
 	{"replace", "Correct a note of the shared memory, or create it. Read it first and give its id as base; leave base empty to create. The first line becomes the note's line in the index.", true},
-	{"append", "Add text at the end of a note of the shared memory, or create it.", true},
+	{"append", "Add text at the end of a note of the shared memory, or create it. The text is glued as is: start it with a line break when the note exists.", true},
 	{"archive", "Remove a wrong, outdated or moved note from the index and the search of the shared memory; its history stays. Give its id as base and the reason as text, with the new place if it moved.", true},
-	{"history", "All the versions of one note of the shared memory, with their author and date.", false},
-	{"changes", "What changed in the shared memory, in order. Keep the last checkpoint and send it later as cursor to get only what follows. Give page to follow one folder.", false},
-	{"export", "Everything written in a space of the shared memory, from the beginning, to copy it.", false},
+	{"history", "Every write to one note of the shared memory, oldest first, with its author and date. An append holds only the added text and an archive only the reason: never replace a note from here, read it first. " + goOn, false},
+	{"changes", "What changed in the shared memory, in order. Keep the last checkpoint and send it later as cursor to get only what follows. Give page to follow one folder. An append holds only the added text: read the note before you replace it. " + goOn, false},
+	{"export", "Everything written in a space of the shared memory, from the beginning, to copy it. " + goOn, false},
 }
+
+// The instructions name the spaces of one agent: no shared cache may serve them to another.
+func private(_ context.Context, _ mcp.Request, c *mcp.Cacheable) { c.CacheScope = "private" }
 
 func (s Service) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -131,7 +137,7 @@ func (s Service) Handler() http.Handler {
 	for _, a := range s.Agents {
 		// The tool list is fixed: announcing changes would make clients hold a stream, and its slot.
 		fixed := &mcp.ServerCapabilities{Tools: &mcp.ToolCapabilities{}}
-		srv := mcp.NewServer(&mcp.Implementation{Name: "mnemosyne", Version: "0.1.0"}, &mcp.ServerOptions{Capabilities: fixed, Instructions: guide(a)})
+		srv := mcp.NewServer(&mcp.Implementation{Name: "mnemosyne", Version: "0.1.0"}, &mcp.ServerOptions{Capabilities: fixed, Instructions: guide(a), SetCacheable: private})
 		for _, tool := range tools {
 			action := tool.action
 			var meta mcp.Meta

@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -35,17 +36,64 @@ func within(page, folder string) bool {
 	return folder == "" || page == folder || strings.HasPrefix(page, folder+"/")
 }
 
-// One call reads at most this many notes, sixteen at a time.
-const searchReads = 256
+// An agent does not know how the author wrote a word: case and accents do not count.
+var bare = func() (table [0x180]rune) {
+	for letter, forms := range map[rune]string{'a': "àáâãäå", 'c': "ç", 'e': "èéêë", 'i': "ìíîï", 'n': "ñ", 'o': "òóôõöø", 'u': "ùúûü", 'y': "ýÿ"} {
+		for _, form := range forms {
+			table[form] = letter
+		}
+	}
+	return table
+}()
+
+func fold(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 0x80 {
+			if 'A' <= r && r <= 'Z' {
+				r += 'a' - 'A'
+			}
+			return r
+		}
+		r = unicode.ToLower(r)
+		if r < rune(len(bare)) && bare[r] != 0 {
+			return bare[r]
+		}
+		if r == '’' {
+			return '\''
+		}
+		if unicode.Is(unicode.Mn, r) {
+			return -1
+		}
+		return r
+	}, s)
+	return strings.ReplaceAll(strings.ReplaceAll(s, "œ", "oe"), "æ", "ae")
+}
+
+// The words of a query, without the quotes and the punctuation around them.
+func wordsOf(query string) (words []string) {
+	for _, w := range strings.Fields(fold(query)) {
+		if w = strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) }); w != "" {
+			words = append(words, w)
+		}
+	}
+	return words
+}
+
+// One call reads at most this many notes, sixteen at a time, and looks for this many words in each.
+// Long notes stop it sooner: its time and its memory follow the bytes it reads.
+const searchReads, searchWords, searchBytes = 256, 32, 1 << 20
+
+// The position of a search: the last note it read.
+var noteAt = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+/$`)
 
 // Search reads the notes, not the events: each note once, whatever its history. A hit
 // carries the whole current text with its revision ID, a safe base for a replace.
 func search(db Store, root string, in Input) (Result, error) {
 	var out Result
-	words := strings.Fields(strings.ToLower(in.Query))
+	words := wordsOf(in.Query)
 	prefix := root + "current/"
 	begin, end := subtree(prefix, in.Page)
-	if len(words) == 0 {
+	if len(words) == 0 || len(words) > searchWords {
 		return out, badQuery
 	}
 	after, err := hex.DecodeString(in.Cursor)
@@ -54,31 +102,32 @@ func search(db Store, root string, in Input) (Result, error) {
 	}
 	if in.Cursor != "" {
 		next := prefix + string(after) + "\x00"
-		if next < begin || next >= end {
+		if !noteAt.Match(after) || next < begin || next >= end {
 			return out, badCursor
 		}
 		begin = next
 	}
 	err = db.Update(func(tx Tx) error {
 		out = Result{}
-		from, size := begin, 0
-		for read := 0; read < searchReads && size < pageLimit; {
+		from, size, weight := begin, 0, 0
+		for read := 0; read < searchReads && size < pageLimit && weight < searchBytes; {
 			rows, err := tx.Range(from, end, 16)
 			if err != nil || len(rows) == 0 {
 				return err
 			}
 			for _, row := range rows {
-				if size >= pageLimit {
+				if size >= pageLimit || weight >= searchBytes {
 					break
 				}
 				read++
+				weight += len(row.Value)
 				from = row.Key + "\x00"
 				var note Snapshot
 				if err = json.Unmarshal(row.Value, &note); err != nil {
 					return err
 				}
 				page, block := noteName(row.Key[len(prefix):])
-				text := strings.ToLower(page + "/" + block + "\n" + note.Text)
+				text := fold(page + "/" + block + "\n" + note.Text)
 				if note.Archived != "" || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
 					continue
 				}
@@ -104,16 +153,20 @@ type line struct {
 
 const titleLimit = 150
 
-// The first line with a word in it, without its Markdown mark, on one line whatever it holds.
+// The first line with a word in it, without its Markdown mark, on one line whatever it holds,
+// and without the characters that hide or reorder what a reader sees.
 func title(text string) string {
 	for l := range strings.Lines(text) {
 		l = strings.Map(func(r rune) rune {
+			if unicode.Is(unicode.Cf, r) {
+				return -1
+			}
 			if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) {
 				return ' '
 			}
 			return r
 		}, l)
-		if l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); l == "" {
+		if l = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(l), "#")); !strings.ContainsFunc(l, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
 			continue
 		}
 		if r := []rune(l); len(r) > titleLimit {
@@ -131,8 +184,11 @@ const indexLimit = 25000
 // Notes counted one by one. Beyond, the index only shows the next level.
 const indexRows = 1000
 
-// Folders shown, and notes counted in each, when there are more notes than that.
-const levelFolders, levelNotes = 200, 100
+// Beyond, one call shows this many folders at most, and counts this many lines in each.
+const levelFolders, levelRows = 200, 100
+
+// Kept for what surrounds the lines of a level: its first line, and the cursor at its end.
+const levelFrame = 2000
 
 // The note that presents its folder.
 const about = "a-propos"
@@ -147,20 +203,26 @@ type section struct {
 	open        bool
 }
 
+// What the service knows comes first: all that follows " : " was written by an agent.
+func folderLine(page, facts, about string) string {
+	if about != "" {
+		about = " : " + about
+	}
+	return page + " (" + facts + ")" + about + "\n"
+}
 func (s section) head() string {
-	h := s.page
-	if s.about != "" {
-		h += " : " + s.about
-	}
-	h += fmt.Sprintf(" (%s", count(len(s.notes)))
+	facts := count(len(s.notes))
 	if !s.open && len(s.notes) > 0 {
-		h += ", à ouvrir"
+		facts += toOpen
 	}
-	return h + ")\n"
+	return folderLine(s.page, facts, s.about)
 }
 func (e entry) String() string {
-	return fmt.Sprintf("- %s : %s (%s)\n", e.block, e.Title, e.At.Format(time.DateOnly))
+	return fmt.Sprintf("- %s (%s) : %s\n", e.block, e.At.Format(time.DateOnly), e.Title)
 }
+
+const toOpen = ", à ouvrir"
+
 func (s section) size() (n int) {
 	for _, e := range s.notes {
 		n += len(e.String())
@@ -174,40 +236,56 @@ func count(n int) string {
 	return fmt.Sprintf("%d note", n)
 }
 
+// A position in the index of one level: after a folder, or after a note of the opened folder.
+var place = regexp.MustCompile(`^[a-zA-Z0-9_.-]+(0|/[a-zA-Z0-9_-]+/\x00)$`)
+
 func index(db Store, root string, in Input) (Result, error) {
 	var out Result
-	if in.Cursor != "" {
-		return out, refusal{400, "cursor: refused by index; give page to open a folder"}
-	}
-	place := in.Space
+	where := in.Space
 	if in.Page != "" {
-		place += ", dossier " + in.Page
+		where += ", dossier " + in.Page
 	}
 	prefix := root + "index/"
 	begin, end := subtree(prefix, in.Page)
+	from := begin
+	if in.Cursor != "" {
+		after, err := hex.DecodeString(in.Cursor)
+		if from = prefix + string(after); err != nil || !place.Match(after) || from < begin || from >= end {
+			return out, badCursor
+		}
+	}
 	err := db.Update(func(tx Tx) error {
 		out = Result{}
-		rows, err := tx.Range(begin, end, indexRows+1)
-		if err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			out.Index = "Index de " + place + " : aucune note.\n"
-			return nil
-		}
-		if len(rows) <= indexRows {
-			sections, total, err := group(prefix, rows)
+		if in.Cursor == "" {
+			rows, err := tx.Range(begin, end, indexRows+1)
 			if err != nil {
 				return err
 			}
-			intro := fmt.Sprintf("Index de %s : %s. Une ligne de dossier donne page, le nom après le tiret donne block.\n", place, count(total))
-			if body, ok := outline(sections, in.Page, indexLimit-len(intro)); ok {
-				out.Index = intro + body
+			if len(rows) == 0 {
+				out.Index = "Index de " + where + " : aucune note.\n"
+				if in.Page != "" {
+					out.Index = "Index de " + where + " : aucune note, ou dossier inconnu. Les majuscules comptent ; l'index sans page liste les dossiers.\n"
+				}
 				return nil
 			}
+			if len(rows) <= indexRows {
+				sections, total, err := group(prefix, rows)
+				if err != nil {
+					return err
+				}
+				intro := fmt.Sprintf("Index de %s : %s. Une ligne de dossier donne page, le nom après le tiret donne block. Après « : », le titre écrit par son auteur.\n", where, count(total))
+				if body, ok := outline(sections, in.Page, indexLimit-len(intro)); ok {
+					out.Index = intro + body
+					return nil
+				}
+			}
 		}
-		body, err := level(tx, prefix, in.Page)
-		out.Index = "Index de " + place + ", un seul niveau : ouvrez un dossier avec page, ou cherchez.\n" + body
+		body, next, err := level(tx, prefix, in.Page, from, end)
+		out.Index = "Index de " + where + ", un seul niveau : ouvrez un dossier avec page, ou cherchez. Après « : », le titre écrit par son auteur.\n" + body
+		if next != "" {
+			out.Cursor = hex.EncodeToString([]byte(next[len(prefix):]))
+			out.Index += "… la suite de cet index : le même appel, avec cursor " + out.Cursor + "\n"
+		}
 		return err
 	})
 	return out, err
@@ -244,21 +322,22 @@ func group(prefix string, rows []Row) (sections []section, total int, err error)
 // exceed the budget.
 func outline(sections []section, asked string, budget int) (string, bool) {
 	size := 0
-	for _, s := range sections {
-		size += len(s.head()) + s.size()
-	}
-	for size > budget {
-		big := -1
-		for i, s := range sections {
-			if s.open && s.page != asked && len(s.notes) > 0 && (big < 0 || s.size() > sections[big].size()) {
-				big = i
-			}
+	sizes := make([]int, len(sections))
+	var order []int
+	for i, s := range sections {
+		sizes[i] = s.size()
+		size += len(s.head()) + sizes[i]
+		if s.page != asked && len(s.notes) > 0 {
+			order = append(order, i)
 		}
-		if big < 0 {
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return sizes[b] - sizes[a] })
+	for _, i := range order {
+		if size <= budget {
 			break
 		}
-		s := &sections[big]
-		size -= len(s.head()) + s.size()
+		s := &sections[i]
+		size -= len(s.head()) + sizes[i]
 		s.open = false
 		size += len(s.head())
 	}
@@ -283,59 +362,79 @@ func outline(sections []section, asked string, budget int) (string, bool) {
 
 const cut = "- … la suite est trop longue pour l'index : cherchez dans ce dossier.\n"
 
-// The next level only: the folders under the asked one, then its own notes.
-func level(tx Tx, prefix, asked string) (string, error) {
+// The next level only, from a position: the folders under the asked one, then its own notes,
+// both in name order. Also gives the position of what does not fit.
+func level(tx Tx, prefix, asked, from, end string) (body, next string, err error) {
 	var b strings.Builder
+	fits := func(l string) bool { return b.Len()+len(l) <= indexLimit-levelFrame }
 	depth := 1
 	if asked != "" {
 		depth += strings.Count(asked, "/") + 1
 	}
-	from, end := subtree(prefix, asked)
-	for n := 0; n < levelFolders && b.Len() < indexLimit/2; n++ {
-		rows, err := tx.Range(from, end, levelNotes+1)
+	for shown := 0; ; shown++ {
+		rows, err := tx.Range(from, end, levelRows+1)
 		if err != nil || len(rows) == 0 {
-			return b.String(), err
+			return b.String(), "", err
 		}
 		page, _ := noteName(rows[0].Key[len(prefix):])
-		if page == asked {
-			// Last in key order, and in name order here: reading them all has no bound.
-			sections, _, err := group(prefix, rows[:min(len(rows), levelNotes)])
-			if err != nil {
-				return "", err
-			}
-			body, _ := outline(sections, asked, indexLimit/2-len(cut))
-			b.WriteString(body)
-			if len(rows) > levelNotes && !strings.HasSuffix(body, cut) {
-				b.WriteString(cut)
-			}
-			return b.String(), nil
+		own := page == asked
+		child := asked
+		if !own {
+			child = strings.Join(strings.Split(page, "/")[:depth], "/")
 		}
-		child := strings.Join(strings.Split(page, "/")[:depth], "/")
-		found := 0
-		for _, row := range rows {
-			if page, block := noteName(row.Key[len(prefix):]); within(page, child) && block != about {
-				found++
-			}
-		}
-		b.WriteString(child)
+		var present line
 		data, err := tx.Get(prefix + noteKey(child, about))
 		if err != nil {
-			return "", err
+			return "", "", err
 		}
 		if data != nil {
-			var l line
-			if err = json.Unmarshal(data, &l); err != nil {
-				return "", err
+			if err = json.Unmarshal(data, &present); err != nil {
+				return "", "", err
 			}
-			b.WriteString(" : " + l.Title)
 		}
-		if found >= levelNotes {
-			fmt.Fprintf(&b, " (%d notes ou plus, à ouvrir)\n", levelNotes)
-		} else {
-			fmt.Fprintf(&b, " (%s, à ouvrir)\n", count(found))
+		facts := "ses notes, par ordre de nom"
+		if !own {
+			found := 0
+			for _, row := range rows {
+				if page, block := noteName(row.Key[len(prefix):]); within(page, child) && block != about {
+					found++
+				}
+			}
+			facts = count(found)
+			// The count stopped inside this folder: it says nothing of the rest.
+			if last, _ := noteName(rows[len(rows)-1].Key[len(prefix):]); len(rows) > levelRows && within(last, child) {
+				facts = fmt.Sprintf("plus de %d lignes", levelRows)
+			}
+			facts += toOpen
 		}
-		_, from = subtree(prefix, child)
+		head := folderLine(child, facts, present.Title)
+		if shown == levelFolders || !fits(head) {
+			return b.String(), from, nil
+		}
+		b.WriteString(head)
+		if !own {
+			_, from = subtree(prefix, child)
+			continue
+		}
+		for len(rows) > 0 {
+			for _, row := range rows {
+				_, block := noteName(row.Key[len(prefix):])
+				e := entry{block: block}
+				if err = json.Unmarshal(row.Value, &e.line); err != nil {
+					return "", "", err
+				}
+				if block != about {
+					if !fits(e.String()) {
+						return b.String(), from, nil
+					}
+					b.WriteString(e.String())
+				}
+				from = row.Key + "\x00"
+			}
+			if rows, err = tx.Range(from, end, levelRows); err != nil {
+				return "", "", err
+			}
+		}
+		return b.String(), "", nil
 	}
-	b.WriteString("… d'autres dossiers suivent : ouvrez-en un avec page, ou cherchez.\n")
-	return b.String(), nil
 }

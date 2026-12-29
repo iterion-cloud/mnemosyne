@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -52,8 +53,8 @@ type Input struct {
 }
 type Revision struct {
 	Input
-	Author string    `json:"author"`
-	At     time.Time `json:"at"`
+	Author string    `json:"author,omitempty"`
+	At     time.Time `json:"at,omitzero"`
 	Parent string    `json:"parent"`
 	ID     string    `json:"id"`
 }
@@ -102,17 +103,18 @@ var badBlock = refusal{400, "block: the name of one note, " + names + "; to see 
 var badScope = refusal{400, "block: refused here; give page to stay in one folder, or use read or history for one note"}
 var badOp = refusal{400, "op: required to write, an identifier of " + names + ", used once"}
 var badText = refusal{400, "text: required to write; for archive, it is the reason"}
-var badBase = refusal{400, "base: the id of the version you read, required by archive, refused by append"}
-var badQuery = refusal{400, "query: the words to look for, required by search and refused elsewhere"}
+var badBase = refusal{400, "base: the id of the version you read, for replace and archive only; archive requires it"}
+var badQuery = refusal{400, fmt.Sprintf("query: the words to look for, 1 to %d, required by search and refused elsewhere", searchWords)}
 var badCursor = refusal{400, "cursor: the one of the previous answer, with the same action, space, page and query"}
 var broken = refusal{400, "text holds U+FFFD, the mark of a cut character: send whole characters"}
 var readonly = refusal{403, "access denied: you can only read this space"}
 var missing = refusal{404, "note not found"}
 var stale = refusal{409, "stale revision: the note exists or changed; read it again, merge, then send its id as base"}
+var unborn = refusal{409, "stale revision: no note at this address; leave base empty to create it"}
 var reused = refusal{409, "operation id reused: choose another op for another write"}
 var archived = refusal{409, "note archived: read why, then replace it or write elsewhere"}
-var large = refusal{413, "block too large: 12000 bytes at most, continue in another block"}
-var wordy = refusal{413, "reason too long: 1000 bytes at most"}
+var large = refusal{413, fmt.Sprintf("block too large: %d bytes at most, continue in another block", blockLimit)}
+var wordy = refusal{413, fmt.Sprintf("reason too long: %d bytes at most", reasonLimit)}
 var full = refusal{507, "space full"}
 
 // An agent only learns the names of its own spaces.
@@ -157,6 +159,10 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 	if in.Query != "" && in.Action != "search" {
 		return out, badQuery
 	}
+	// Ignored, they would answer another question than the one asked.
+	if in.Base != "" && in.Action != "replace" && in.Action != "archive" {
+		return out, badBase
+	}
 	root := spaceRoot(in.Space)
 	key := noteKey(in.Page, in.Block)
 	switch in.Action {
@@ -176,6 +182,9 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 			return page(s.DB, root, in)
 		}
 	case "read":
+		if in.Cursor != "" {
+			return out, badCursor
+		}
 	case "replace", "append", "archive":
 		if role != "write" {
 			return out, readonly
@@ -189,7 +198,7 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		if in.Cursor != "" {
 			return out, badCursor
 		}
-		if len(in.Base) > 64 || (in.Action == "append" && in.Base != "") || (in.Action == "archive" && in.Base == "") {
+		if len(in.Base) > 64 || (in.Action == "archive" && in.Base == "") {
 			return out, badBase
 		}
 		if in.Action == "archive" && len(in.Text) > reasonLimit {
@@ -254,6 +263,9 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		if data == nil && in.Action == "archive" {
 			return missing
 		}
+		if data == nil && in.Base != "" {
+			return unborn
+		}
 		if in.Action != "append" && state.ID != in.Base {
 			out.Current = &state
 			return stale
@@ -284,7 +296,8 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		case "archive":
 			state.Archived = in.Text
 		}
-		if len(state.Text) > blockLimit {
+		// A block from before the limit can still be retired.
+		if in.Action != "archive" && len(state.Text) > blockLimit {
 			return large
 		}
 		if state.Archived != "" {
@@ -308,8 +321,10 @@ func page(db Store, root string, in Input) (Result, error) {
 	err := db.Update(func(tx Tx) error {
 		out = Result{}
 		prefix := root + "events/"
+		// The position of an event is its versionstamp. One of another action would lead past the
+		// end of the stream, and answer "nothing new" for ever.
 		after, err := hex.DecodeString(in.Cursor)
-		if err != nil {
+		if err != nil || (len(after) != 0 && len(after) != 10) {
 			return badCursor
 		}
 		// The cursor is exclusive. A versionstamp may start with 0xff.

@@ -28,7 +28,7 @@ for _ in range(2):
     assert code==200 and 'result' in res and not res['result'].get('isError'),(code,res)
 assert call('v1/knowledge',dict(args,action='read'),reader)[1]['current']['text']=='mémoire'
 code,res=call('mcp',rpc('index',block=''),reader)
-assert code==200 and f'\n{page} (1 note)\n- a : mémoire (' in res['result']['content'][0]['text'],(code,res)
+assert code==200 and f'\n{page} (1 note)\n- a (' in res['result']['content'][0]['text'],(code,res)
 with urllib.request.urlopen('http://app:8080/metrics',timeout=15) as response:
     assert b'\nmnemosyne_space_bytes{space="demo"} ' in response.read()
 print(policy({'read':reader}),flush=True)

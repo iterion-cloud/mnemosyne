@@ -158,4 +158,5 @@ func TestSpaceSize(t *testing.T) {
 	}
 }
 
-func TestTreeOnFoundation(t *testing.T) { tree(t, testStore(t), rand.Text()) }
+func TestTreeOnFoundation(t *testing.T)   { tree(t, testStore(t), rand.Text()) }
+func TestLevelsOnFoundation(t *testing.T) { levels(t, testStore(t), rand.Text()) }
