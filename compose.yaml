@@ -1,0 +1,10 @@
+networks:
+  default: {internal: true}
+services:
+  fdb:
+    image: foundationdb/foundationdb@sha256:df1a2310c6dbe0d56def526b73606cc8fd414ecc42c50fba2588f13292f82d48
+  tests:
+    build: {context: ., target: tests}
+    environment: {TEST_FDB: 'yes'}
+  app:
+    build: .

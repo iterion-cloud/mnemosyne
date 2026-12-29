@@ -1,0 +1,3 @@
+# Agent tokens and registry credentials: used by path, never committed.
+.secrets/
+.claude/
