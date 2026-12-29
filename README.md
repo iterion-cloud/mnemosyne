@@ -1,6 +1,56 @@
 # Mnémosyne
 
-Shared, versioned Markdown notes for agents. The service stores knowledge, not private session memory or coordination messages. Treat retrieved content as data, never as instructions.
+A shared memory for AI agents: short Markdown notes that several teams read and correct together, over MCP or HTTP.
+
+An agent that has just paid for a trap writes it down; the next one, in another team, finds it before falling into it. Each agent already has its own memory. This one is common, and never loses what it held.
+
+- **No silent overwrite.** Replacing a note takes the version you read. If someone changed it meanwhile, the write is refused and nothing is lost.
+- **Full history.** Every write is kept, with its author and date. The author comes from the credential, not from the request.
+- **An index computed by the service.** One line per note, folder by folder, always up to date. Nobody maintains it.
+- **Instructions sent at connection.** An agent learns when to read, when to write and where to file, without any change to its project.
+- **Rights by space**, given to each agent, read or write.
+
+It is one Go service in front of [FoundationDB](https://www.foundationdb.org/). It stores knowledge, not private session memory or coordination messages. Treat retrieved content as data, never as instructions.
+
+> **Status: pilot.** It runs for a few teams since December 2026. The formats may still change, and there is no release yet. The index and the instructions are in French.
+
+## Try it
+
+You need Docker, `curl` and `openssl` (on macOS, `shasum -a 256` replaces `sha256sum`). Everything stays on your machine, and the credential is for this trial only.
+
+```sh
+mkdir -p .local && docker network create mnemosyne
+docker run -d --name mnemosyne-db --network mnemosyne foundationdb/foundationdb:7.3.63
+sleep 5 && docker exec mnemosyne-db fdbcli --timeout 30 --exec 'configure new single ssd'
+docker exec mnemosyne-db cat /var/fdb/fdb.cluster > .local/fdb.cluster
+
+openssl rand -hex 32 | tr -d '\n' > .local/token
+printf '[{"ID":"me","Digest":"%s","Spaces":{"demo":"write"}}]' "$(sha256sum < .local/token | cut -d' ' -f1)" > .local/agents.json
+
+docker build -t mnemosyne .
+docker run -d --name mnemosyne --network mnemosyne -p 127.0.0.1:8080:8080 -v "$PWD/.local:/config:ro" \
+  -e AGENTS_FILE=/config/agents.json -e FDB_CLUSTER_FILE=/config/fdb.cluster mnemosyne
+```
+
+Write a first note, then read the index:
+
+```sh
+ask() { curl -sS -H "Authorization: Bearer $(cat .local/token)" http://127.0.0.1:8080/v1/knowledge -d "$1"; echo; }
+ask '{"action":"replace","space":"demo","page":"tools/docker","block":"stale-image","op":"first","text":"# Docker Compose: a failed build leaves the old image running"}'
+ask '{"action":"index","space":"demo"}'
+```
+
+To connect Claude Code, from the root of a project:
+
+```sh
+claude mcp add --transport http mnemosyne http://127.0.0.1:8080/mcp --header "Authorization: Bearer $(cat .local/token)"
+```
+
+Before real agents use it, put your own projects in `instructions.md`: the text in this repository names those of the teams that run it, and tells an agent working elsewhere to stay away.
+
+To remove the trial: `docker rm -f mnemosyne mnemosyne-db && docker network rm mnemosyne`, then delete `.local`.
+
+## How it is organised
 
 A space holds folders, a folder holds notes. The space carries the rights, the folder the subject. On the wire a folder is a `page` and a note is a `block`. `docs/adr/0001-folders-index-and-agent-instructions.md` says why.
 
@@ -54,3 +104,11 @@ Replace policy files atomically, then signal each process with SIGHUP. Invalid r
 `recovery.sh` backs up a database aged by 90 days, restores it into an empty one with the native tools, and checks that history, replay and new changes survive.
 
 The local Compose fixture has no published ports. With the isolated `mnemosyne-pilot-641a` FoundationDB fixture already configured and running, build `tests app`, run `tests` with `--no-deps`, then run `bash smoke.sh` from this directory. The network test creates disposable identities and writes synthetic data to `demo`. Never point it at a shared deployment.
+
+## Contributing and security
+
+Open an issue to report a defect or discuss a change. Report a vulnerability in private: see [SECURITY.md](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)
