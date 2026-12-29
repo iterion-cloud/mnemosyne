@@ -25,10 +25,9 @@ func (f foundation) Update(fn func(Tx) error) error {
 }
 func (t transaction) Get(k string) ([]byte, error) { return t.tr.Get(fdb.Key(k)).Get() }
 func (t transaction) Put(k string, v []byte)       { t.tr.Set(fdb.Key(k), v) }
-func (t transaction) Scan(prefix, after string, limit int) ([]Row, error) {
-	// The cursor is exclusive. A versionstamp may start with 0xff.
-	span := fdb.KeyRange{Begin: fdb.Key(prefix + after + "\x00"), End: fdb.Key(prefix[:len(prefix)-1] + "0")}
-	pairs, err := t.tr.GetRange(span, fdb.RangeOptions{Limit: limit}).GetSliceWithError()
+func (t transaction) Delete(k string)              { t.tr.Clear(fdb.Key(k)) }
+func (t transaction) Range(begin, end string, limit int) ([]Row, error) {
+	pairs, err := t.tr.GetRange(fdb.KeyRange{Begin: fdb.Key(begin), End: fdb.Key(end)}, fdb.RangeOptions{Limit: limit}).GetSliceWithError()
 	if err != nil {
 		return nil, err
 	}

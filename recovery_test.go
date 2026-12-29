@@ -31,6 +31,9 @@ func TestRecovery(t *testing.T) {
 	a := Actor{"writer", map[string]string{"drill": "write"}}
 	call := func(action, op, text, cursor string) Result {
 		in := Input{Space: "drill", Page: "page", Block: "block", Action: action, Op: op, Text: text, Cursor: cursor}
+		if action == "changes" {
+			in.Block = ""
+		}
 		r, e := s.Do(a, in)
 		if e != nil {
 			t.Fatal(e)

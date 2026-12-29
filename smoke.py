@@ -27,6 +27,8 @@ for _ in range(2):
     code,res=call('mcp',req,writer)
     assert code==200 and 'result' in res and not res['result'].get('isError'),(code,res)
 assert call('v1/knowledge',dict(args,action='read'),reader)[1]['current']['text']=='mémoire'
+code,res=call('mcp',rpc('index',block=''),reader)
+assert code==200 and f'\n{page} (1 note)\n- a : mémoire (' in res['result']['content'][0]['text'],(code,res)
 with urllib.request.urlopen('http://app:8080/metrics',timeout=15) as response:
     assert b'\nmnemosyne_space_bytes{space="demo"} ' in response.read()
 print(policy({'read':reader}),flush=True)
@@ -37,4 +39,4 @@ for _ in range(100):
 else: raise RuntimeError('writer still authorized')
 assert call('v1/knowledge',dict(args,action='read'),writer)[0]==401
 assert call('v1/knowledge',dict(args,action='read'),reader)[1]['current']['text']=='mémoire'
-print('PASS: network MCP, HTTP, replay, metrics, revocation, reader retained',flush=True)
+print('PASS: network MCP, HTTP, index, replay, metrics, revocation, reader retained',flush=True)

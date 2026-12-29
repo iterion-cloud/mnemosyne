@@ -6,10 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-
 	"io"
+	"maps"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -19,8 +20,10 @@ import (
 type Tx interface {
 	Get(string) ([]byte, error)
 	Put(string, []byte)
+	Delete(string)
 	Append(string, []byte)
-	Scan(prefix, after string, limit int) ([]Row, error)
+	// The rows from begin, included, to end, excluded, in key order.
+	Range(begin, end string, limit int) ([]Row, error)
 	Size(prefix string) (int64, error)
 }
 type Row struct {
@@ -37,15 +40,15 @@ type Service struct {
 	Agents map[[32]byte]Actor
 }
 type Input struct {
-	Action string `json:"action,omitempty"`
-	Space  string `json:"space"`
-	Page   string `json:"page,omitempty"`
-	Block  string `json:"block,omitempty"`
-	Base   string `json:"base,omitempty"`
-	Op     string `json:"op,omitempty"`
-	Text   string `json:"text,omitempty"`
-	Query  string `json:"query,omitempty"`
-	Cursor string `json:"cursor,omitempty"`
+	Action string `json:"action,omitempty" jsonschema:"set by the tool, leave empty"`
+	Space  string `json:"space" jsonschema:"space name, as listed in the server instructions"`
+	Page   string `json:"page,omitempty" jsonschema:"folder path, four levels at most, such as projets/alpaga/ci"`
+	Block  string `json:"block,omitempty" jsonschema:"name of the note in its folder"`
+	Base   string `json:"base,omitempty" jsonschema:"id of the version you read, for replace and archive; empty to create"`
+	Op     string `json:"op,omitempty" jsonschema:"identifier you choose for this write, used once; resend the same one to retry"`
+	Text   string `json:"text,omitempty" jsonschema:"Markdown, 12000 bytes at most; the first line is the note's line in the index"`
+	Query  string `json:"query,omitempty" jsonschema:"words that must all appear in the name or the text of the note"`
+	Cursor string `json:"cursor,omitempty" jsonschema:"cursor of the previous answer, to get what follows"`
 }
 type Revision struct {
 	Input
@@ -55,10 +58,15 @@ type Revision struct {
 	ID     string    `json:"id"`
 }
 type Snapshot struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
+	ID     string    `json:"id"`
+	Text   string    `json:"text"`
+	Author string    `json:"author,omitempty"`
+	At     time.Time `json:"at,omitzero"`
+	// Why the note left the index and the search. A replace brings it back.
+	Archived string `json:"archived,omitempty"`
 }
 type Result struct {
+	Index      string     `json:"index,omitempty"`
 	Current    *Snapshot  `json:"current,omitempty"`
 	Events     []Revision `json:"events,omitempty"`
 	Cursor     string     `json:"cursor,omitempty"`
@@ -66,22 +74,58 @@ type Result struct {
 }
 
 var name = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}$`)
-var cursor = regexp.MustCompile(`^[0-9a-f]{20}$`)
-var invalid = errors.New("invalid request")
-var forbidden = errors.New("access denied")
-var stale = errors.New("stale revision")
-var reused = errors.New("operation id reused")
-var missing = errors.New("block not found")
-var full = errors.New("space full")
-var large = errors.New("block too large: 12000 bytes at most, continue in another block")
-var broken = errors.New("text holds U+FFFD, the mark of a cut character: send whole characters")
+var folder = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,80}(/[a-zA-Z0-9_-]{1,80}){0,3}$`)
+var cursor = regexp.MustCompile(`^([0-9a-f]{2}){1,500}$`)
 
-// Every refusal an agent can act on. Any other error means that the storage failed.
-var statuses = map[error]int{invalid: 400, broken: 400, forbidden: 403, missing: 404, stale: 409, reused: 409, large: 413, full: 507}
+// A refusal tells the agent what to change. Any other error means that the storage failed.
+type refusal struct {
+	status int
+	text   string
+}
+
+func (r refusal) Error() string { return r.text }
+
+// The status and the text of an answer that failed.
+func explain(err error) (int, string) {
+	if r := (refusal{}); errors.As(err, &r) {
+		return r.status, r.text
+	}
+	return 503, "storage unavailable"
+}
+
+const names = "1 to 80 characters among a-z A-Z 0-9 _ -"
+
+var invalid = refusal{400, "invalid request: one JSON object, in UTF-8, with known fields only"}
+var badAction = refusal{400, "action: one of index, read, search, replace, append, archive, history, changes, export"}
+var badPage = refusal{400, "page: one to four names joined by /, each of " + names}
+var badBlock = refusal{400, "block: the name of one note, " + names + "; to see a whole folder, use index with page"}
+var badScope = refusal{400, "block: refused here; give page to stay in one folder, or use read or history for one note"}
+var badOp = refusal{400, "op: required to write, an identifier of " + names + ", used once"}
+var badText = refusal{400, "text: required to write; for archive, it is the reason"}
+var badBase = refusal{400, "base: the id of the version you read, required by archive, refused by append"}
+var badQuery = refusal{400, "query: the words to look for, required by search and refused elsewhere"}
+var badCursor = refusal{400, "cursor: the one of the previous answer, with the same action, space, page and query"}
+var broken = refusal{400, "text holds U+FFFD, the mark of a cut character: send whole characters"}
+var readonly = refusal{403, "access denied: you can only read this space"}
+var missing = refusal{404, "note not found"}
+var stale = refusal{409, "stale revision: the note exists or changed; read it again, merge, then send its id as base"}
+var reused = refusal{409, "operation id reused: choose another op for another write"}
+var archived = refusal{409, "note archived: read why, then replace it or write elsewhere"}
+var large = refusal{413, "block too large: 12000 bytes at most, continue in another block"}
+var wordy = refusal{413, "reason too long: 1000 bytes at most"}
+var full = refusal{507, "space full"}
+
+// An agent only learns the names of its own spaces.
+func forbidden(a Actor) refusal {
+	return refusal{403, "access denied: your spaces are " + strings.Join(slices.Sorted(maps.Keys(a.Spaces)), ", ")}
+}
 
 // Bounds one write and the block it produces: a replace can always rewrite a whole block.
 // JSON escaping takes at most six bytes per byte, within FoundationDB's 100 kB value limit.
 const blockLimit = 12000
+
+// An archived block keeps its text beside the reason: both must fit in one value.
+const reasonLimit = 1000
 
 // A page stops at the event that reaches this size, so that an agent can read it whole.
 const pageLimit = 32 << 10
@@ -105,28 +149,51 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 	var out Result
 	role := a.Spaces[in.Space]
 	if !name.MatchString(a.ID) || !name.MatchString(in.Space) || (role != "read" && role != "write") {
-		return out, forbidden
+		return out, forbidden(a)
+	}
+	if in.Page != "" && !folder.MatchString(in.Page) {
+		return out, badPage
+	}
+	if in.Query != "" && in.Action != "search" {
+		return out, badQuery
 	}
 	root := spaceRoot(in.Space)
-	key := in.Page + "/" + in.Block + "/"
+	key := noteKey(in.Page, in.Block)
 	switch in.Action {
-	case "changes", "export", "history", "search":
+	case "changes", "export", "history", "search", "index":
 		if in.Cursor != "" && !cursor.MatchString(in.Cursor) {
-			return out, invalid
+			return out, badCursor
 		}
-		if in.Action == "search" && strings.TrimSpace(in.Query) == "" {
-			return out, invalid
+		if in.Block != "" && in.Action != "history" {
+			return out, badScope
 		}
-		if in.Action != "history" {
+		switch in.Action {
+		case "search":
+			return search(s.DB, root, in)
+		case "index":
+			return index(s.DB, root, in)
+		case "changes", "export":
 			return page(s.DB, root, in)
 		}
 	case "read":
-	case "replace", "append":
+	case "replace", "append", "archive":
 		if role != "write" {
-			return out, forbidden
+			return out, readonly
 		}
-		if !name.MatchString(in.Op) || in.Text == "" || in.Query != "" || in.Cursor != "" || len(in.Base) > 64 || (in.Action == "append" && in.Base != "") {
-			return out, invalid
+		if !name.MatchString(in.Op) {
+			return out, badOp
+		}
+		if in.Text == "" {
+			return out, badText
+		}
+		if in.Cursor != "" {
+			return out, badCursor
+		}
+		if len(in.Base) > 64 || (in.Action == "append" && in.Base != "") || (in.Action == "archive" && in.Base == "") {
+			return out, badBase
+		}
+		if in.Action == "archive" && len(in.Text) > reasonLimit {
+			return out, wordy
 		}
 		if len(in.Text) > blockLimit {
 			return out, large
@@ -136,10 +203,13 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 			return out, broken
 		}
 	default:
-		return out, invalid
+		return out, badAction
 	}
-	if !name.MatchString(in.Page) || !name.MatchString(in.Block) {
-		return out, invalid
+	if in.Page == "" {
+		return out, badPage
+	}
+	if !name.MatchString(in.Block) {
+		return out, badBlock
 	}
 	if in.Action == "history" {
 		return page(s.DB, root+"history/"+key, in)
@@ -181,9 +251,16 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 			out.Events = []Revision{r}
 			return nil
 		}
-		if in.Action == "replace" && state.ID != in.Base {
+		if data == nil && in.Action == "archive" {
+			return missing
+		}
+		if in.Action != "append" && state.ID != in.Base {
 			out.Current = &state
 			return stale
+		}
+		if in.Action == "append" && state.Archived != "" {
+			out.Current = &state
+			return archived
 		}
 		size, err := tx.Size(root)
 		if err != nil {
@@ -195,14 +272,25 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		r := Revision{Input: in, Author: a.ID, At: now, Parent: state.ID}
 		sum := sha256.Sum256(pack(r))
 		r.ID = hex.EncodeToString(sum[:])
-		state.ID = r.ID
-		if in.Action == "append" {
+		state.ID, state.Author, state.At = r.ID, r.Author, r.At
+		// Each note writes its own index line, in the same transaction: the index is never
+		// late, and two notes never compete for it.
+		entry := root + "index/" + key
+		switch in.Action {
+		case "append":
 			state.Text += in.Text
-		} else {
-			state.Text = in.Text
+		case "replace":
+			state.Text, state.Archived = in.Text, ""
+		case "archive":
+			state.Archived = in.Text
 		}
 		if len(state.Text) > blockLimit {
 			return large
+		}
+		if state.Archived != "" {
+			tx.Delete(entry)
+		} else {
+			tx.Put(entry, pack(line{title(state.Text), now}))
 		}
 		tx.Put(head, pack(state))
 		tx.Put(op, pack(r))
@@ -214,7 +302,7 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 	return out, err
 }
 
-// Search the current revision only. Advance even across a page with no hits.
+// The events of a space, of a folder or of a note. Advance even across a page with no hits.
 func page(db Store, root string, in Input) (Result, error) {
 	var out Result
 	err := db.Update(func(tx Tx) error {
@@ -222,9 +310,11 @@ func page(db Store, root string, in Input) (Result, error) {
 		prefix := root + "events/"
 		after, err := hex.DecodeString(in.Cursor)
 		if err != nil {
-			return invalid
+			return badCursor
 		}
-		rows, err := tx.Scan(prefix, string(after), 17)
+		// The cursor is exclusive. A versionstamp may start with 0xff.
+		_, end := subtree(prefix, "")
+		rows, err := tx.Range(prefix+string(after)+"\x00", end, 17)
 		if err != nil {
 			return err
 		}
@@ -239,21 +329,8 @@ func page(db Store, root string, in Input) (Result, error) {
 			if err = json.Unmarshal(row.Value, &r); err != nil {
 				return err
 			}
-			if in.Action == "search" {
-				val, e := tx.Get(root + "current/" + r.Page + "/" + r.Block + "/")
-				if e != nil {
-					return e
-				}
-				var snap Snapshot
-				if e = json.Unmarshal(val, &snap); e != nil {
-					return e
-				}
-				if snap.ID != r.ID || !strings.Contains(strings.ToLower(snap.Text), strings.ToLower(in.Query)) {
-					continue
-				}
-				// The hit carries the current revision ID: pair it with the whole current
-				// text, or a replace built from this hit would drop the earlier appends.
-				r.Text = snap.Text
+			if !within(r.Page, in.Page) {
+				continue
 			}
 			out.Events = append(out.Events, r)
 			if size += len(pack(r)); size >= pageLimit {
@@ -277,17 +354,17 @@ func (s Service) serveKnowledge(w http.ResponseWriter, _ *http.Request, a Actor,
 		return
 	}
 	result, err := s.Do(a, in)
-	status := 200
+	status, text := 200, ""
 	if err != nil {
-		if status = statuses[err]; status == 0 {
-			http.Error(w, "storage unavailable", 503)
+		if status, text = explain(err); status == 503 {
+			http.Error(w, text, status)
 			return
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err != nil {
-		w.Write(pack(map[string]any{"error": err.Error(), "current": result.Current}))
+		w.Write(pack(map[string]any{"error": text, "current": result.Current}))
 		return
 	}
 	w.Write(pack(result))

@@ -37,10 +37,11 @@ func (m *memory) Update(fn func(Tx) error) error {
 }
 func (m records) Get(k string) ([]byte, error) { return m[k], nil }
 func (m records) Put(k string, v []byte)       { m[k] = v }
-func (m records) Scan(p, c string, n int) ([]Row, error) {
+func (m records) Delete(k string)              { delete(m, k) }
+func (m records) Range(begin, end string, n int) ([]Row, error) {
 	var rows []Row
 	for _, k := range slices.Sorted(maps.Keys(m)) {
-		if strings.HasPrefix(k, p) && k > p+c {
+		if k >= begin && k < end {
 			rows = append(rows, Row{k, m[k]})
 			if len(rows) == n {
 				break
@@ -104,9 +105,13 @@ func TestPilot(t *testing.T) {
 		t.Fatal("lost or duplicated append")
 	}
 	for _, action := range []string{"history", "changes", "export", "search"} {
-		in.Action = action
-		in.Query = "été"
-		in.Cursor = ""
+		in = Input{Action: action, Space: "demo", Page: "tests"}
+		switch action {
+		case "history":
+			in.Block = "linux"
+		case "search":
+			in.Query = "été"
+		}
 		n := 0
 		for {
 			r := call("read", in, 200)
@@ -389,19 +394,22 @@ func TestPageLimit(t *testing.T) {
 	s := Service{DB: &memory{data: records{}}}
 	const writes = 21 // the last page ends exactly on the limit
 	for i := range writes {
-		if _, err := s.Do(a, Input{Action: "append", Space: "demo", Page: "p", Block: fmt.Sprint(i), Op: "o", Text: strings.Repeat("x", blockLimit)}); err != nil {
+		if _, err := s.Do(a, Input{Action: "append", Space: "demo", Page: "p", Block: fmt.Sprintf("%02d", i), Op: "o", Text: strings.Repeat("x", blockLimit)}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, action := range []string{"changes", "search"} {
-		in := Input{Action: action, Space: "demo", Query: "x"}
+		in := Input{Action: action, Space: "demo"}
+		if action == "search" {
+			in.Query = "x"
+		}
 		for n := 0; ; {
 			r, err := s.Do(a, in)
 			if err != nil || len(r.Events) == 0 {
 				t.Fatalf("%s: %d events, %v", action, len(r.Events), err)
 			}
 			for _, e := range r.Events {
-				if e.Block != fmt.Sprint(n) {
+				if e.Block != fmt.Sprintf("%02d", n) {
 					t.Fatalf("%s: got block %s want %d", action, e.Block, n)
 				}
 				n++

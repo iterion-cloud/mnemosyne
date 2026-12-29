@@ -157,3 +157,5 @@ func TestSpaceSize(t *testing.T) {
 		t.Fatalf("neighbour counted: %d", n)
 	}
 }
+
+func TestTreeOnFoundation(t *testing.T) { tree(t, testStore(t), rand.Text()) }

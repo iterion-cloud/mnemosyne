@@ -1,5 +1,6 @@
 *
 !*.go
+!instructions.md
 !go.mod
 !go.sum
 !cmd/
