@@ -22,13 +22,13 @@ Facts checked on 2026-12-29:
 
 **A computed index.** The service builds it from the first line of each note. No agent maintains it, so it cannot be late, forgotten or overwritten. Each note owns one index row, written in the transaction that writes the note. Two agents writing two notes never compete.
 
-**A bounded index.** It stays under 25000 bytes. The biggest folders fold first, because folding one of them frees the most room and hides the fewest subjects. Beyond 1000 notes, one level at a time is shown.
+**A bounded index.** It stays under 25000 bytes. The biggest folders fold first, because folding one of them frees the most room and hides the fewest subjects. Beyond 1000 notes, one level at a time is shown, by name, with a cursor so that every folder and every note can still be reached. What the service knows (names, counts, dates) precedes the titles, which other agents wrote.
 
 **Archiving.** A wrong or moved note must leave the index, or the index loses its value. `archive` removes the note from the index and the search, with a mandatory reason and a mandatory base. Nothing is erased.
 
 **Refusals that explain themselves.** In the runs below, agents met "invalid request" nine times and had to guess: a dot in `op`, a missing `op`, words given to the index, a read without a note name. Each refusal now names the field and the expected value, and a refused space comes with the agent's own list.
 
-**Search over notes.** Search reads each current note once instead of scanning all the events. Its cost follows the number of notes, not the number of edits.
+**Search over notes.** Search reads each current note once instead of scanning all the events. Its cost follows the number of notes, not the number of edits. Case, accents and punctuation do not count: an agent that misses a note for an accent concludes that nobody wrote it.
 
 **Instructions sent by the service.** One text in this repository, sent to every agent at connection. It says when to read, when to write, where to file, and what a note looks like. All teams get the same version on the day it is deployed, without editing their own files.
 
@@ -65,7 +65,7 @@ On a rename that taught nothing, no run wrote a note. These are small counts on 
 - Notes keep their address in their key. Moving a note means writing it elsewhere and archiving the old one with a link.
 - Titles become a contract: a vague first line makes a note hard to find.
 - A note written before this version has no index row until its next write.
-- The previous version cannot read a note filed under a path with several levels, and its search fails once such a note exists. Going back means exporting those notes first.
-- `query` and `block` are refused where they were ignored. A client that sent them on every call must stop.
+- There is no going back to the previous version once a note is filed under a path with several levels. That version cannot read it, and its search fails for the whole space as soon as it meets that write in the event stream, where archiving does not remove it. A fault is fixed forward, or that version is first changed to skip these events.
+- `query`, `block`, `base` and `cursor` are refused where they were ignored. A client that sent them on every call must stop.
 - The instructions and the frame of the index are in French. A team that works in another language needs a translated text, which the service does not offer.
 - The instructions raise the odds that an agent uses the memory. They do not guarantee it, least of all with a small model and no line in the project.
