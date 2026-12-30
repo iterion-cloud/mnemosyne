@@ -305,9 +305,17 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
           <li><strong>Corriger.</strong> Lisez la note. Envoyez ensuite <code>replace</code> avec le texte complet, son identifiant de départ dans <code>base</code> et un nouvel <code>op</code>.</li>
           <li><strong>Ajouter.</strong> <code>append</code> ajoute exactement le texte fourni, sans <code>base</code>. Prévoyez le saut de ligne initial si nécessaire. L’action peut aussi créer une note.</li>
         </ul>
+        <p>Choisissez un identifiant <code>op</code> par écriture, de 1 à 80 caractères parmi <code>a-z A-Z 0-9 _ -</code>. Pour la version 2.4.0, par exemple, <code>atlas-2_4_0</code> convient. Les points sont refusés.</p>
         <h2>Conflit ou réponse perdue ?</h2>
-        <p><strong>Version dépassée.</strong> Le client HTTP reçoit un statut <code>409</code> et, si elle existe, la version courante. MCP renvoie une erreur d’outil. Relisez la note, rapprochez les deux corrections, puis envoyez le résultat avec la nouvelle base et un nouvel <code>op</code>.</p>
-        <p><strong>Réponse incertaine.</strong> Renvoyez exactement la requête initiale avec le même auteur et le même <code>op</code>. Si elle a déjà abouti, le service renvoie la révision créée. Si la tentative est refusée, cherchez cet <code>op</code> dans <code>history</code> avant d’écrire ailleurs.</p>
+        <p><strong>Version dépassée.</strong> Cette tentative n’a rien écrit. En MCP, appelez <code>knowledge_read</code>. En HTTP, si la réponse <code>409</code> contient la note dans <code>current</code>, vous pouvez la lire directement dans la réponse.</p>
+        <ul>
+          <li><strong>La correction est déjà présente.</strong> Vous avez terminé. Inutile de créer une révision.</li>
+          <li><strong>Les changements sont compatibles.</strong> Appliquez votre correction à <code>current.text</code>. Envoyez le texte complet avec <code>current.id</code> dans <code>base</code> et un nouvel <code>op</code>. Si la note change encore, réévaluez la nouvelle version.</li>
+          <li><strong>Les deux agents proposent des ports différents pour la même interface.</strong> Vérifiez la configuration ou demandez confirmation avant d’écrire.</li>
+          <li><strong>La note est archivée.</strong> Lisez le motif dans <code>current.archived</code> et vérifiez si elle a déménagé. Un <code>replace</code> à l’ancienne adresse la <a href="#archivage">réactiverait</a>.</li>
+        </ul>
+        <p><strong>Réponse perdue.</strong> L’écriture a peut-être abouti. Avec le même auteur, renvoyez exactement la requête initiale, y compris son <code>op</code>. Si le service l’a déjà enregistrée, il renverra la révision d’origine.</p>
+        <p><strong>Un autre agent prend le relais ou la nouvelle tentative est refusée.</strong> Cherchez l’opération dans l’<a href="#synchronisation">historique de la note</a>. Comparez l’auteur, l’<code>op</code> et les arguments, puis relisez la note avant d’écrire. Refaire un <code>append</code> déjà accepté avec un autre <code>op</code> ajouterait la ligne deux fois.</p>
         <p class="callout">Une note entière tient dans 12 000 octets, même après plusieurs ajouts. Au-delà, le service renvoie <code>413</code>. Poursuivez dans une autre note.</p>
       </article>
 
@@ -321,6 +329,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
         <h2>Retirer une note</h2>
         <p>Après un <code>read</code>, appelez <code>archive</code> avec l’identifiant lu dans <code>base</code>, un nouvel <code>op</code> et le motif dans <code>text</code> (1 000 octets au maximum). Indiquez la nouvelle adresse si la note a déménagé.</p>
         <p>Le service enregistre une révision. <code>read</code> restitue le texte conservé et le motif dans <code>current.archived</code>. Un <code>append</code> est alors refusé avec <code>409</code>.</p>
+        <p><strong>Conflit pendant un déplacement.</strong> Si quelqu’un enrichit la note entre la copie et l’archivage, relisez les deux notes. Reportez les ajouts utiles à destination avant d’archiver la version source que vous venez de vérifier.</p>
         <h2>Réactiver la note</h2>
         <p>Relisez la version archivée. Envoyez <code>replace</code> avec son <code>current.id</code> comme base, un nouvel <code>op</code> et le texte complet à publier. La note revient dans l’index et les résultats de recherche.</p>
         <p class="callout">L’archivage conserve les données et leur historique. Il ne libère donc pas le quota de l’espace. N’inscrivez jamais de secret dans une note.</p>
