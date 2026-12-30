@@ -21,25 +21,71 @@ docker compose -p mnemosyne-pilot-641a build tests &&
 docker compose -p mnemosyne-pilot-641a run --rm --no-deps -e TEST_FDB=no tests -test.count=1
 ```
 
-Pour l’intégration, utiliser exclusivement la pile locale isolée `mnemosyne-pilot-641a`. [smoke.sh](smoke.sh) utilise ce nom et écrit dans `demo`. Vérifier l’état de la pile avec `docker compose -p mnemosyne-pilot-641a ps -a`. Si la base existe, la démarrer si nécessaire et sauter l’initialisation.
+### Intégration et réseau
 
-Uniquement pour créer une **base jetable neuve** sur un projet vide, exécuter une fois ce bloc.
+Utiliser exclusivement la pile locale isolée `mnemosyne-pilot-641a`. [smoke.sh](smoke.sh) utilise ce nom et écrit des données de test. Lancer les scripts depuis la même révision que les images. Choisir la valeur de `stockage` puis exécuter le bloc entier dans Bash. Conserver l’inventaire initial du réseau et des conteneurs pour le nettoyage.
 
-```bash
-docker compose -p mnemosyne-pilot-641a up -d fdb &&
-docker compose -p mnemosyne-pilot-641a exec -T fdb fdbcli --timeout 30 --exec 'configure new single ssd'
-```
-
-Avec la base configurée, vérifier sa disponibilité, lancer la suite avec détection des accès concurrents non synchronisés (`-race`) puis tester les échanges réseau.
+- `tmpfs` crée une base en mémoire sous Linux, utile quand le disque manque d’espace. Le montage est limité à 4 Gio. **Arrêter le conteneur efface ses données.**
+- `disque` crée une base sur un volume Docker. Les deux modes de création exigent une pile vide.
+- `existante` réutilise uniquement une base de test sur disque déjà configurée et disponible pour cet essai. Ne jamais recréer une base existante pour changer son stockage.
 
 ```bash
-docker compose -p mnemosyne-pilot-641a exec -T fdb fdbcli --timeout 15 --exec 'status minimal' &&
-docker compose -p mnemosyne-pilot-641a build tests app &&
-docker compose -p mnemosyne-pilot-641a run --rm --no-deps tests &&
+(
+set -euo pipefail
+stockage=tmpfs  # tmpfs, disque ou existante
+export COMPOSE_PROJECT_NAME=mnemosyne-pilot-641a
+export COMPOSE_FILE="$PWD/compose.yaml"
+reseau="${COMPOSE_PROJECT_NAME}_default"
+docker network ls --filter "name=^${reseau}$"
+docker ps -a --filter "network=$reseau" --format '{{.ID}} {{.Names}} {{.State}}'
+
+if [[ $stockage == existante ]]; then
+    docker compose start fdb
+else
+    [[ $stockage == tmpfs || $stockage == disque ]] || exit 1
+    pile=$(docker compose ps -aq)
+    membres=$(docker ps -aq --filter "network=$reseau")
+    [[ -z $pile && -z $membres ]] || { echo "Pile occupée, arrêt." >&2; exit 1; }
+    if [[ $stockage == tmpfs ]]; then
+        surcharge=$(mktemp)
+        trap 'rm -f -- "$surcharge"' EXIT
+        cat > "$surcharge" <<'YAML'
+services:
+  fdb:
+    tmpfs:
+      - /var/fdb/data:size=4g,mode=0755
+YAML
+        export COMPOSE_FILE="$COMPOSE_FILE:$surcharge"
+    fi
+    docker compose up -d fdb
+    docker compose exec -T fdb df -h /var/fdb/data
+    docker compose exec -T fdb fdbcli --timeout 30 --exec 'configure new single ssd'
+fi
+docker compose exec -T fdb fdbcli --timeout 15 --exec 'status minimal'
+docker compose build tests app
+docker compose run --rm --no-deps tests
 bash smoke.sh
+)
 ```
 
-Arrêter au premier échec. La suite Compose active `TEST_FDB=yes` et tourne dix fois. Pour une modification du stockage, de la reprise ou des curseurs persistés, compléter par `bash recovery.sh`. Ce test de restauration crée deux bases jetables distinctes. Préciser dans le compte rendu les contrôles exécutés et ceux qui ont été ignorés.
+Le bloc s’arrête au premier échec et supprime le fichier Compose temporaire à sa sortie. En mode mémoire, vérifier que `df` indique `tmpfs` sur `/var/fdb/data`. La suite active `TEST_FDB=yes` et exécute dix passages avec `-race`. Seul `TestRecovery` est ignoré.
+
+### Restauration et nettoyage
+
+Pour une modification du stockage, de la reprise ou des curseurs persistés, exécuter `bash recovery.sh` **hors du sous-shell**, avec la configuration Compose d’origine. Relever le nom exact du projet `drill-…` dans la sortie. Le script crée deux bases jetables distinctes et vérifie la restauration, l’historique, le rejeu et les changements suivants. Attendre la confirmation finale `PASS: native restore`.
+
+Après chaque essai, même interrompu, inventorier séparément chaque réseau. Pour la restauration, remplacer la valeur de `projet` par le nom exact relevé.
+
+```bash
+projet=mnemosyne-pilot-641a
+docker ps -a --filter "network=${projet}_default" --format '{{.ID}} {{.Names}} {{.Image}} {{.State}}'
+```
+
+1. Relever uniquement les identifiants créés par cet essai. Pour l’intégration, inclure la base jetable, les conteneurs de l’application et le client Python. Pour la restauration, inclure les deux bases et les conteneurs des trois phases. Le client Python et la base cible sont lancés hors Compose.
+2. Remplacer les identifiants d’exemple par ceux de l’inventaire. Arrêter les conteneurs encore actifs avec `docker stop ID_ACTIF`, puis supprimer tous les conteneurs retenus et leurs volumes anonymes avec `docker rm -v ID1 ID2 ID3`. Ne jamais supprimer une base préexistante. Si elle était arrêtée au départ, la remettre dans cet état.
+3. Relancer l’inventaire. Retirer le réseau vide avec `docker network rm "${projet}_default"` uniquement si cet essai l’a créé. Conserver tout réseau préexistant.
+
+Préciser dans le compte rendu le stockage utilisé et les contrôles exécutés ou ignorés.
 
 ## Publier et déployer
 
