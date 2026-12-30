@@ -214,12 +214,53 @@ type retryAfterCommit struct {
 }
 
 func (db retryAfterCommit) Update(fn func(Tx) error) error {
-	if err := db.Store.Update(fn); err != nil {
+	err := db.Store.Update(fn)
+	db.intervene()
+	if err != nil {
 		return err
 	}
-	db.intervene()
 	return db.Store.Update(fn)
 }
+
+func TestAdminUnchangedRetry(t *testing.T) {
+	for _, tt := range []struct {
+		name, initial, final string
+		args, subsequent     []string
+	}{
+		{"grant", "write", "", []string{"grant", "a", "s", "write"}, []string{"revoke", "a", "s"}},
+		{"revoke", "", "read", []string{"revoke", "a", "s"}, []string{"grant", "a", "s", "read"}},
+		{"add", "", "", []string{"agent", "add", "a", "--digest-file", "-"}, []string{"agent", "rotate", "a", "--digest-file", "-"}},
+		{"rotate", "", "", []string{"agent", "rotate", "a", "--digest-file", "-"}, []string{"agent", "rotate", "a", "--digest-file", "-"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			db := &memory{data: records{}}
+			spaces := map[string]string{}
+			if tt.initial != "" {
+				spaces["s"] = tt.initial
+			}
+			digest := sha256.Sum256([]byte("original"))
+			testService(t, db, map[[32]byte]Actor{digest: {"a", spaces}})
+			before := maps.Clone(db.data)
+			var after records
+			retry := retryAfterCommit{db, func() {
+				if !maps.EqualFunc(before, db.data, bytes.Equal) {
+					t.Fatal("no-op changed the registry")
+				}
+				if err := RunAdmin(db, tt.subsequent, strings.NewReader(testDigest("next"))); err != nil {
+					t.Fatal(err)
+				}
+				after = maps.Clone(db.data)
+			}}
+			if err := RunAdmin(retry, tt.args, strings.NewReader(testDigest("original"))); err != nil {
+				t.Fatal(err)
+			}
+			if after == nil || !maps.EqualFunc(after, db.data, bytes.Equal) || string(db.data[grantRoot("a")+"s"]) != tt.final {
+				t.Fatal("replayed no-op changed a later decision")
+			}
+		})
+	}
+}
+
 func TestAdminRetryAfterRevoke(t *testing.T) {
 	db := &memory{data: records{}}
 	s := testService(t, db, map[[32]byte]Actor{{1}: {"a", map[string]string{}}})

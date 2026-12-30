@@ -29,6 +29,10 @@ type adminError string
 
 func (e adminError) Error() string { return string(e) }
 
+// End a read-only decision at its snapshot, without attempting a commit.
+// There is no audit entry for the retry loop to recognise on a later snapshot.
+var errUnchanged = errors.New("access already in requested state")
+
 type change struct {
 	Op       string
 	At       time.Time
@@ -131,6 +135,9 @@ func (c change) run(db Store, args []string, stdin io.Reader) error {
 		}
 		return c.apply(tx, digest)
 	})
+	if errors.Is(err, errUnchanged) {
+		err = nil
+	}
 	if err != nil || c.Action != "disable" {
 		return err
 	}
@@ -223,7 +230,7 @@ func (c change) apply(tx Tx, digest [32]byte) error {
 	switch c.Action {
 	case "add", "rotate":
 		if bytes.Equal(current, digest[:]) {
-			return nil
+			return errUnchanged
 		}
 		if current != nil && c.Action == "add" {
 			return adminError("agent already exists")
@@ -248,7 +255,7 @@ func (c change) apply(tx Tx, digest [32]byte) error {
 			return err
 		}
 		if string(old) == c.Role {
-			return nil
+			return errUnchanged
 		}
 		setRole(tx, c.ID, c.Space, c.Role)
 	default:
