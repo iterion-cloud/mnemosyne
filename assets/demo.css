@@ -20,6 +20,7 @@
   --warn: #b24521;
   --warn-bg: #ffede3;
   --travel: .88s;
+  scroll-margin-top: calc(var(--bar) + 10px);
   border: 1px solid var(--line);
   border-radius: 16px;
   overflow: hidden;
@@ -38,7 +39,7 @@
   display: grid;
   grid-template-columns: 19% 1fr 35% 1fr 19%;
   align-items: center;
-  padding: 35px 3%;
+  padding: 24px 3%;
   background: radial-gradient(circle, var(--line) 1px, transparent 1.15px) center / 18px 18px, var(--canvas);
 }
 .actor { display: grid; justify-items: center; font-size: 16px; line-height: 1.4; gap: 6px }
@@ -57,11 +58,11 @@
 .note div { justify-content: space-between; font-size: 14px; padding: 6px; border-radius: 6px; margin-top: 3px }
 .note b, .note del { font: 600 14px var(--mono) }
 .note del { color: var(--muted); font-size: 12px }
-#story:is([data-stage=Création],[data-stage=Correction]) .interface,
+#story:is([data-stage=Création],.corrected) .interface,
 #story[data-stage=Ajout] .backend { background: var(--tint); color: var(--accent) }
-#story[data-stage=Conflit] .codex span, #story[data-stage=Conflit] .counter { background: var(--warn-bg); color: var(--warn) }
-#story[data-stage=Conflit] .story-steps [aria-current] { color: var(--warn) }
-#story[data-stage=Conflit] .story-steps [aria-current] b { background: var(--warn) }
+#story.refused .codex span, #story.refused .counter { background: var(--warn-bg); color: var(--warn) }
+#story.refused .story-steps [aria-current] { color: var(--warn) }
+#story.refused .story-steps [aria-current] b { background: var(--warn) }
 
 .rail { position: relative; height: 2px; margin: -36px 10px 0; border-top: 2px dashed var(--line) }
 .rail[data-way] { color: var(--accent); border-color: currentColor }
@@ -76,11 +77,12 @@
 .narration > div { gap: 12px }
 .counter { font: bold 13px var(--mono); padding: 6px 9px; border-radius: 7px; color: var(--accent); background: var(--tint); flex: none }
 .narration h2 { font-size: 21px; margin: 0 }
-.narration p { font-size: 15px; line-height: 1.6; min-height: 4.8em; margin: 10px 0 0; max-width: 94ch }
-.controls { gap: 9px; padding: 15px 25px 21px }
+.narration p { font-size: 15px; line-height: 1.6; min-height: 3.2em; margin: 10px 0 0; max-width: 94ch }
+.controls { gap: 9px; padding: 14px 25px 18px }
 .controls button:not(#auto) { border: 1px solid var(--line) }
 .controls button:not(#auto):enabled:hover { background: var(--panel); color: var(--accent) }
-#auto { margin-right: auto }
+#back { margin-left: auto }
+#auto[hidden] ~ #back { margin: 0 }
 #back svg { transform: rotate(180deg) }
 #story details { padding: 13px 25px; background: var(--panel); border-top: 1px solid var(--line); font-size: 14px }
 #story summary { cursor: pointer; color: var(--ink); font-weight: 570 }
@@ -95,8 +97,8 @@
   .rail[data-way=refused] > svg { animation: block .5s .45s backwards }
   .speaking img { animation: nod .65s ease-in-out }
   #story:is([data-stage=Lecture],[data-stage=Relecture]) .codex span { animation: arrive .48s .65s backwards }
-  #story:is([data-stage=Création],[data-stage=Correction]) .interface, #story[data-stage=Ajout] .backend { animation: arrive .52s .59s backwards }
-  #story[data-stage=Conflit] .shared { animation: denied .4s .54s }
+  #story:is([data-stage=Création],.corrected) .interface, #story[data-stage=Ajout] .backend { animation: arrive .52s .59s backwards }
+  #story.refused .shared { animation: denied .4s .54s }
   .playing .story-steps [aria-current]::after {
     transform-origin: left;
     animation: elapsed var(--duration) linear;
@@ -148,7 +150,7 @@
   .rail > svg { width: 17px; height: 17px; top: -9px; left: -6px; padding: 2px }
   .narration { padding: 15px 14px 0 }
   .narration h2 { font-size: 17px }
-  .narration p { font-size: 14px; min-height: 6.4em }
+  .narration p { font-size: 14px; min-height: 0 }
   .counter { font-size: 12px; padding: 5px 6px }
   .controls { padding: 13px 14px 17px; gap: 5px }
   .controls button { font-size: 13px; padding: 8px 10px; gap: 5px }
@@ -161,19 +163,84 @@
   #back span { display: none }
   .shortcuts a, .watch { font-size: 13px }
   #copy-prompt { width: 100% }
-  .narration p { min-height: 8em }
-  .narration > div { min-height: 43px }
+  .narration > div { min-height: 28px }
 }
 @media (max-width: 370px) {
   .controls { padding-inline: 8px }
   .controls button { padding-inline: 7px; font-size: 12px }
   .actor strong { font-size: 12px }
   #story summary code { display: block; padding: 6px 0 0 }
-  .narration p { min-height: 9.6em }
+
 }
 @media (min-width: 756px) and (max-height: 835px) {
   #demo .lead { margin-bottom: 18px }
-  .scene { padding-block: 20px }
+  .scene { padding-block: 13px }
   .narration { padding-top: 15px }
-  .controls { padding-block: 8px 17px }
+  .controls { padding-block: 10px 12px }
+}
+
+/* À chaque décision, la lecture s’arrête jusqu’au choix du joueur. */
+.codex small { font-size: .73em; color: var(--sky); padding: 2px 6px; background: var(--sky-bg); border-radius: 6px; vertical-align: 2px }
+.narration h2:focus { outline: none }
+#story.omitted .counter { background: var(--warn-bg); color: var(--warn) }
+.decisions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; padding: 15px 25px 0 }
+.decisions button { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; align-items: center; padding: 14px; border: 1px solid var(--line); border-radius: 11px; text-align: left; background: var(--panel); font-size: 14px }
+.decisions svg { color: var(--accent); grid-row: span 2; width: 21px; height: 21px }
+.decisions span { font-size: 12px; color: var(--copy); font-weight: 450 }
+.decisions button:is(:hover, :focus-visible) { background: var(--tint); border-color: var(--accent) }
+.decisions button:is(:hover, :focus-visible) strong { color: var(--accent) }
+.revisions { margin: 17px 25px 0; border-top: 1px solid var(--line); padding-top: 12px }
+.history-bar, .history-bar h3, .versions { display: flex; align-items: center; gap: 9px }
+.history-bar h3 { font-size: 14px; margin: 0 6px 0 0; font-weight: 610 }
+.history-bar h3 svg { width: 16px; height: 16px; color: var(--muted) }
+.versions { gap: 0 }
+.versions button { background: var(--bg); color: var(--copy); border: 1px solid var(--line); font-size: 12px; padding: 6px 10px; border-radius: 8px; position: relative }
+.versions b { color: var(--accent); font: bold 13px var(--mono) }
+.versions button + button { margin-left: 17px }
+.versions button + button::before { content: ''; width: 17px; position: absolute; right: 100%; height: 1px; background: var(--line) }
+.versions button:hover, .versions button[aria-expanded=true] { border-color: var(--accent); background: var(--tint) }
+.versions button:last-child { background: var(--tint); border-color: transparent; color: var(--accent) }
+.versions button:last-child:is(:hover,[aria-expanded=true]) { border-color: var(--accent) }
+.total { font-size: 12px; font-weight: 550; margin-left: auto; color: var(--muted) }
+#revision-preview { margin-top: 12px; background: var(--panel); padding: 13px 16px; border-radius: 10px; font-size: 14px }
+#revision-preview code { white-space: pre-wrap; display: block; padding: 5px 0 }
+#revision-preview p { margin: 0; font-size: 13px }
+#jump { color: var(--accent) }
+#story:has(.decisions:not([hidden])) .controls { padding-block: 7px 10px }
+#story:has(.decisions:not([hidden])) #back { border: 0; padding-inline: 0; font-size: 13px; color: var(--muted) }
+#story:has(.decisions:not([hidden])) #back span { display: inline }
+@media (max-width: 1090px) {
+  .decisions { gap: 8px }
+  .decisions button { padding: 11px; gap: 2px 8px; font-size: 13px }
+  .decisions svg { width: 17px; height: 17px }
+  .decisions span { font-size: 11px }
+  .versions button { padding-inline: 7px }
+}
+@media (max-width: 755px) {
+  .codex { position: relative }
+  .codex small { position: absolute; right: 0; top: 0; border: 1px solid var(--line); font-size: 10px; padding: 0 4px }
+  .decisions { padding: 13px 14px 0; grid-auto-flow: row; gap: 7px }
+  .decisions button { grid-template-columns: auto auto 1fr; gap: 5px 8px; padding: 11px 10px; min-height: 45px }
+  .decisions svg { grid-row: auto }
+  .decisions span { text-align: right }
+  .revisions { margin: 14px 14px 0 }
+  .history-bar { flex-wrap: wrap }
+  .history-bar h3 { font-size: 13px }
+  .versions { order: 1; width: 100% }
+  .versions button { flex: 1; padding-inline: 5px }
+  .versions button + button { margin-left: 11px }
+  .versions button + button::before { width: 11px }
+  .controls { flex-wrap: wrap }
+  #jump { font-size: 12px }
+}
+@media (max-width: 525px) {
+  .versions button { flex-direction: column; font-size: 11px; gap: 2px; padding-inline: 2px }
+  .decisions button { grid-template-columns: auto 1fr; row-gap: 1px; padding-block: 8px }
+  .decisions svg { grid-row: span 2 }
+  .decisions span { text-align: left }
+  #auto, #jump, #forward { font-size: 12px; padding-inline: 7px }
+  #back { padding-inline: 7px }
+  #jump:not([hidden]) { order: 1; flex-basis: 100% }
+  #story .controls #jump { min-height: 32px }
+  #story[data-stage=Résultat] #jump { order: 0; flex-basis: auto }
 }
