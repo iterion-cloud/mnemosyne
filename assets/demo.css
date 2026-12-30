@@ -10,10 +10,10 @@
 .setup h2 { font-size: 21px; margin: 0 }
 #setup-prompt { white-space: pre-wrap; font-size: 15px; max-width: 90ch; margin: 0; user-select: all }
 .prompt-hint { font-size: 14px; color: var(--muted) }
-#copy-prompt, .controls button { min-height: 39px; padding: 9px 15px; border-radius: 9px; font-size: 14px; font-weight: 600 }
-#copy-prompt, #auto { background: var(--accent); color: var(--bg) }
-#copy-prompt:hover, #auto:hover { background: color-mix(in srgb, var(--accent) 84%, var(--ink)) }
-#copy-prompt svg, .controls svg { width: 17px; height: 17px }
+#copy-prompt, .controls button, .recover-line { min-height: 39px; padding: 9px 15px; border-radius: 9px; font-size: 14px; font-weight: 600 }
+#copy-prompt, #auto, .recover-line { background: var(--accent); color: var(--bg) }
+#copy-prompt:hover, #auto:hover, .recover-line:hover { background: color-mix(in srgb, var(--accent) 84%, var(--ink)) }
+#copy-prompt svg, .controls svg, .recover-line svg { width: 17px; height: 17px }
 
 /* La note au centre reste la dernière version validée par le service. */
 #story {
@@ -59,7 +59,7 @@
 .note b, .note del { font: 600 14px var(--mono) }
 .note del { color: var(--muted); font-size: 12px }
 #story:is([data-stage=Création],.corrected) .interface,
-#story[data-stage=Ajout] .backend { background: var(--tint); color: var(--accent) }
+#story:is([data-stage=Ajout],.restored) .backend { background: var(--tint); color: var(--accent) }
 #story.refused .codex span, #story.refused .counter { background: var(--warn-bg); color: var(--warn) }
 #story.refused .story-steps [aria-current] { color: var(--warn) }
 #story.refused .story-steps [aria-current] b { background: var(--warn) }
@@ -97,7 +97,7 @@
   .rail[data-way=refused] > svg { animation: block .5s .45s backwards }
   .speaking img { animation: nod .65s ease-in-out }
   #story:is([data-stage=Lecture],[data-stage=Relecture]) .codex span { animation: arrive .48s .65s backwards }
-  #story:is([data-stage=Création],.corrected) .interface, #story[data-stage=Ajout] .backend { animation: arrive .52s .59s backwards }
+  #story:is([data-stage=Création],.corrected) .interface, #story:is([data-stage=Ajout],.restored) .backend { animation: arrive .52s .59s backwards }
   #story.refused .shared { animation: denied .4s .54s }
   .playing .story-steps [aria-current]::after {
     transform-origin: left;
@@ -179,7 +179,7 @@
   .controls { padding-block: 10px 12px }
 }
 
-/* À chaque décision, la lecture s’arrête jusqu’au choix du joueur. */
+/* En mode manuel, le joueur choisit la suite du scénario. */
 .codex small { font-size: .73em; color: var(--sky); padding: 2px 6px; background: var(--sky-bg); border-radius: 6px; vertical-align: 2px }
 .narration h2:focus { outline: none }
 #story.omitted .counter { background: var(--warn-bg); color: var(--warn) }
@@ -242,5 +242,44 @@
   #back { padding-inline: 7px }
   #jump:not([hidden]) { order: 1; flex-basis: 100% }
   #story .controls #jump { min-height: 32px }
-  #story[data-stage=Résultat] #jump { order: 0; flex-basis: auto }
+  #story:is([data-stage=Résultat],.restored) #jump { order: 0; flex-basis: auto }
+}
+
+/* La v3 reste affichée pendant que le joueur prépare la récupération. */
+.versions .recoverable { border: 1px dashed var(--accent); color: var(--accent) }
+#revision-preview mark { background: var(--tint); color: var(--accent); font-weight: 700 }
+.recover-line { margin-top: 12px }
+#recovery-plan { display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: center; padding: 12px 25px 0 }
+#recovery-plan div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; background: var(--panel); padding: 12px 15px; border-radius: 10px; font-size: 13px; font-weight: 550 }
+#recovery-plan code { background: none; padding: 0; font-size: 14px; font-weight: 700 }
+#recovery-plan .added { color: var(--accent); background: var(--tint) }
+#story[data-stage=Aperçu] .decisions button[data-action=restore] { border-color: var(--accent) }
+@media (min-width: 756px) {
+  .story-steps:has(button:nth-child(8):not([hidden])) button { flex-direction: column; font-size: 11px; gap: 3px; padding-block: 8px }
+}
+@media (min-width: 756px) and (max-width: 1250px) {
+  .story-steps button { flex-direction: column; font-size: 11px; gap: 3px; padding-block: 8px }
+  #story .controls { flex-wrap: wrap }
+}
+@media (max-width: 1140px) {
+  .history-bar:has(.versions button:nth-child(4)) { flex-wrap: wrap }
+  .versions:has(button:nth-child(4)) { order: 1; width: 100% }
+  .versions:has(button:nth-child(4)) button { flex: 1 }
+}
+@media (max-width: 755px) {
+  #recovery-plan { gap: 5px; padding: 12px 14px 0 }
+  #recovery-plan div { flex-direction: column; font-size: 11px; padding: 10px 4px }
+  #recovery-plan code { font-size: 12px }
+  .versions:has(button:nth-child(4)) button { flex-direction: column; font-size: 11px; gap: 2px; padding-inline: 1px; align-self: stretch }
+  .versions:has(button:nth-child(4)) { align-items: stretch }
+  .recover-line { width: 100%; font-size: 13px }
+  #story:is([data-stage=Résultat],.restored) #forward { flex-basis: 100% }
+}
+@media (max-width: 420px) {
+  .story-steps { padding-inline: 4px }
+  .story-steps b { width: 24px; height: 24px }
+  .versions button { min-width: 0 }
+  #recovery-plan { grid-template-columns: 1fr }
+  #recovery-plan div { flex-direction: row; padding: 10px }
+  #recovery-plan svg { display: none }
 }

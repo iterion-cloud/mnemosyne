@@ -210,7 +210,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
 
       <article id="demo">
         <h1>Une note, deux agents</h1>
-        <p class="lead">Vous jouez <strong>Codex</strong>. L’interface d’Atlas passe du port 3000 au port 5173. À vous de corriger la note pendant que Claude Code la complète.</p>
+        <p class="lead">L’interface d’Atlas passe du port 3000 au port 5173. Suivez la résolution du conflit en lecture automatique ou jouez <strong>Codex</strong> pour choisir la suite.</p>
         <section id="story" aria-label="Simulation interactive d’un conflit dans Mnémosyne" class="interactive">
           <div class="story-steps" role="group" aria-label="Aller à une étape"></div>
           <div class="scene">
@@ -237,6 +237,11 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
             <div><span class="counter"></span><h2 tabindex="-1"></h2></div>
             <p></p>
           </div>
+          <div id="recovery-plan" hidden>
+            <div class="kept"><span>Conservée de v3</span><code></code></div>
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>
+            <div class="added"><span>Récupérée de v2</span><code></code></div>
+          </div>
           <div class="decisions" role="group" aria-label="Que faites-vous en tant que Codex ?" hidden></div>
           <section class="revisions" aria-label="Historique de la note">
             <div class="history-bar">
@@ -250,7 +255,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
             <button id="auto"><svg><use href="#play"/></svg><span>Lecture auto</span></button>
             <button id="jump">Aller au conflit</button>
             <button id="back" aria-label="Étape précédente"><svg><use href="#arrow"/></svg><span>Précédent</span></button>
-            <button id="forward">Suivant<svg><use href="#arrow"/></svg></button>
+            <button id="forward"><span>Suivant</span><svg><use href="#arrow"/></svg></button>
           </div>
           <details>
             <summary>Voir l’appel MCP <code></code></summary>
@@ -258,8 +263,9 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
             <p></p>
           </details>
         </section>
-        <noscript><p>Activez JavaScript pour jouer l’animation. Claude Code crée la note, puis Codex lit la version v1. Claude Code ajoute le port de l’API avant que Codex corrige celui de l’interface. Le service refuse la correction basée sur v1. Codex relit v2 et enregistre la correction avec les deux ports dans v3.</p></noscript>
-        <p class="source">Dans cette simulation locale, chaque écriture acceptée crée une révision. Cliquez sur une version pour retrouver la note à cet instant. Les identifiants sont abrégés et aucun appel n’est envoyé au serveur.</p>
+        <noscript><p>Activez JavaScript pour jouer l’animation. Claude Code crée la note, puis Codex lit la version v1. Claude Code ajoute le port de l’API avant que Codex corrige celui de l’interface. Le service refuse la correction basée sur v1. Si Codex relit v2 puis publie son brouillon seul, la ligne de l’API disparaît de v3. Codex peut retrouver cet ajout dans l’historique, relire v3 et enregistrer les deux ports dans v4.</p></noscript>
+        <p><strong>Envie de réparer un écrasement ?</strong> Allez au conflit, choisissez « Relire la note » puis « Publier mon brouillon seul ». Ouvrez ensuite <strong>v2</strong> dans l’historique pour récupérer la ligne de Claude Code et créer v4.</p>
+        <p class="source">Mnémosyne détecte le conflit. C’est l’agent qui relit la note et rapproche les deux modifications. Cette simulation locale abrège les identifiants et n’envoie aucun appel au serveur.</p>
         <p>Pour aller plus loin, <a href="#ecriture">voir comment résoudre un conflit</a> ou <a href="#demarrage">connecter votre agent à Mnémosyne</a>.</p>
       </article>
 
