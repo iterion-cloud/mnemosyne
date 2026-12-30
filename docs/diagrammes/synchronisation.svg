@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 452" role="img" aria-labelledby="titre description">
+  <title id="titre">Suivre les changements</title>
+  <desc id="description">Le client traite chaque page avant de conserver son checkpoint. Avec un curseur, il poursuit immédiatement. Sinon, il reprend plus tard depuis le dernier checkpoint.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; font-size: 18px; text-anchor: middle; fill: #182b44 }
+      .bold { font-size: 20px; font-weight: bold; letter-spacing: -.3px }
+      .code { font: bold 16px Consolas, monospace }
+      .muted { font-size: 16px; fill: #52657e }
+      .sheet { fill: #fbfcfe } .dot { fill: #dce3ec }
+      .blue { color: #2a62bb; fill: #e8f1ff; stroke: #87aae9 }
+      .green { color: #02796f; fill: #def9f3; stroke: #53c4b0 }
+      .purple { color: #6a49bf; fill: #f0ebff; stroke: #b19cf0 }
+      .red { color: #ac3d29; fill: #ffede6; stroke: #e59b81 }
+      .ink { fill: currentColor; stroke: none }
+      .line { fill: none; stroke: #586e86; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #586e86 } .guide { stroke: #97a8bd; stroke-width: 1.5; stroke-dasharray: 6 6 }
+      @media (prefers-color-scheme: dark) {
+        .sheet { fill: #131f2e } .dot { fill: #2b3b50 }
+        text { fill: #f0f7ff } .muted { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+        .blue { color:#bcd8ff; fill:#1b3659 } .green { color:#77edda; fill:#123e40 }
+        .purple { color:#deceff; fill:#352a56 } .red { color:#ffb59f; fill:#502a25 }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+  </defs>
+  <rect width="100%" height="100%" class="sheet"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+  <g class="blue">
+    <rect x="38" y="46" width="278" height="98" rx="12" stroke-width="1.5"/>
+  <text x="177" y="89" class="bold ink">Appeler changes</text>
+  <text x="177" y="116" class="ink">Dossier facultatif</text>
+  </g>
+  <g class="green">
+    <rect x="373" y="46" width="278" height="98" rx="12" stroke-width="1.5"/>
+  <text x="512" y="89" class="bold ink">Traiter la page</text>
+  <text x="512" y="116" class="ink">Même si elle est vide</text>
+  </g>
+  <g class="purple">
+    <rect x="708" y="46" width="278" height="98" rx="12" stroke-width="1.5"/>
+  <text x="847" y="89" class="bold ink">Sauver la position</text>
+  <text x="847" y="116" class="ink">checkpoint si présent</text>
+  </g>
+  <path class="line" d="M323 95H362"/>
+  <path class="line" d="M658 95H697"/>
+  <path class="line" d="M847 153V208"/>
+  <g class="purple">
+    <rect x="708" y="218" width="278" height="88" rx="12" stroke-width="1.5"/>
+  <text x="847" y="268" class="bold ink">cursor présent ?</text>
+  </g>
+  <path class="line" d="M699 262H645"/>
+  <text x="673" y="249" class="muted">Oui</text>
+  <g class="green">
+    <rect x="305" y="218" width="330" height="88" rx="12" stroke-width="1.5"/>
+  <text x="470" y="256" class="bold ink">Continuer tout de suite</text>
+  <text x="470" y="283" class="ink">Renvoyer le cursor reçu</text>
+  </g>
+  <path class="line" d="M847 314V381H645"/>
+  <text x="775" y="367" class="muted">Non</text>
+  <g class="blue">
+    <rect x="305" y="337" width="330" height="88" rx="12" stroke-width="1.5"/>
+  <text x="470" y="375" class="bold ink">Reprendre plus tard</text>
+  <text x="470" y="402" class="ink">Dernière position si connue</text>
+  </g>
+  <path class="line" d="M296 262H189Q177 262 177 250V156"/>
+  <path class="line" d="M296 381H130Q118 381 118 369V156"/>
+  <!-- Portrait -->
+  <view id="portrait" viewBox="1024 0 440 490"/>
+  <g transform="translate(1024 0)">
+    <rect width="440" height="490" class="sheet"/>
+    <rect width="440" height="490" fill="url(#grid)"/>
+    <g class="blue"><rect x="70" y="16" width="300" height="72" rx="10" stroke-width="1.5"/>
+    <text x="220" y="46" style="font-size:17px;font-weight:700" class="ink">Appeler changes</text>
+    <text x="220" y="70" style="font-size:16px;font-weight:500" class="ink">Dossier facultatif</text>
+    </g>
+    <g class="green"><rect x="70" y="121" width="300" height="72" rx="10" stroke-width="1.5"/>
+    <text x="220" y="151" style="font-size:17px;font-weight:700" class="ink">Traiter la page</text>
+    <text x="220" y="175" style="font-size:16px;font-weight:500" class="ink">Même si elle est vide</text>
+    </g>
+    <path class="line" d="M220 92V115"/>
+    <g class="purple"><rect x="70" y="226" width="300" height="72" rx="10" stroke-width="1.5"/>
+    <text x="220" y="256" style="font-size:17px;font-weight:700" class="ink">Sauver le checkpoint</text>
+    <text x="220" y="280" style="font-size:16px;font-weight:500" class="ink">Si une position a été reçue</text>
+    </g>
+    <path class="line" d="M220 197V220"/>
+    <path class="line" d="M220 303V322H122V364"/>
+    <path class="line" d="M220 303V322H318V364"/>
+    <g class="green"><rect x="32" y="376" width="180" height="90" rx="10" stroke-width="1.5"/>
+    <text x="122" y="415" style="font-size:17px;font-weight:700" class="ink">Avec cursor</text>
+    <text x="122" y="439" style="font-size:16px;font-weight:500" class="ink">Continuer aussitôt</text>
+    </g>
+    <g class="blue"><rect x="228" y="376" width="180" height="90" rx="10" stroke-width="1.5"/>
+    <text x="318" y="415" style="font-size:17px;font-weight:700" class="ink">Sans cursor</text>
+    <text x="318" y="439" style="font-size:16px;font-weight:500" class="ink">Reprendre plus tard</text>
+    </g>
+    <path class="line" d="M26 421H15V52H61"/>
+    <path class="line" d="M414 421H425V52H379"/>
+  </g>
+</svg>

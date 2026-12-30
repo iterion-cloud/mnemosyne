@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1024 358" role="img" aria-labelledby="titre description">
+  <title id="titre">Architecture de Mnémosyne</title>
+  <desc id="description">Les agents et scripts appellent le service Go par MCP ou HTTP. Mnémosyne vérifie les droits sur l’espace et lit ou écrit les notes, leur index et leur historique dans FoundationDB.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; text-anchor: middle; fill: #17283e }
+      .name { font-size: 23px; font-weight: 700; letter-spacing: -.6px }
+      .detail { fill: #56657a; font-size: 16px }
+      .protocol { font-size: 17px; font-weight: bold; fill: #36516c }
+      .path { font: 600 15px 'SFMono-Regular', Consolas, monospace; fill: #51637a }
+      .paper { fill: #fbfcfe }
+      .dot { fill: #dce3ec }
+      .line { stroke: #718299; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #718299 }
+      @media (prefers-color-scheme: dark) {
+        .paper { fill: #131f2e } .dot { fill: #2b3b50 }
+        text, .protocol { fill: #f0f7ff } .detail, .path { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1.05" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+    <filter id="soft" x="-60%" width="220%" y="-150%" height="400%"><feGaussianBlur stdDeviation="9"/></filter>
+    <linearGradient id="frame" x2=".95" y2=".4"><stop stop-color="#d9eaff"/><stop offset="1" stop-color="#9db9e4"/></linearGradient>
+    <linearGradient id="glass" x2=".9" y2="1"><stop stop-color="#335786"/><stop offset="1" stop-color="#101e39"/></linearGradient>
+    <linearGradient id="metal" x2=".2" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#bfd6fa"/></linearGradient>
+    <linearGradient id="edge"><stop stop-color="#7d9eca"/><stop offset=".7" stop-color="#a0bde7"/><stop offset=".71" stop-color="#6482ae"/><stop offset="1" stop-color="#415b89"/></linearGradient>
+    <linearGradient id="side"><stop stop-color="#19b9ac"/><stop offset=".48" stop-color="#76f1da"/><stop offset=".53" stop-color="#1ac0b1"/><stop offset="1" stop-color="#008885"/></linearGradient>
+    <linearGradient id="bottom"><stop stop-color="#13767f"/><stop offset=".47" stop-color="#22c0b9"/><stop offset=".54" stop-color="#0b9394"/><stop offset="1" stop-color="#084858"/></linearGradient>
+    <linearGradient id="top" x1="0" x2=".9" y1=".1" y2=".8"><stop stop-color="#a6ffec"/><stop offset=".48" stop-color="#42e2c6"/><stop offset="1" stop-color="#02b6a8"/></linearGradient>
+    <linearGradient id="gap" x2="0" y2="1"><stop stop-color="#bbe9e9"/><stop offset="1" stop-color="#008782"/></linearGradient>
+    <linearGradient id="dbEdge"><stop stop-color="#6756be"/><stop offset=".17" stop-color="#8872ed"/><stop offset=".37" stop-color="#ad9dfb"/><stop offset=".68" stop-color="#816ae0"/><stop offset="1" stop-color="#4c3b9e"/></linearGradient>
+    <linearGradient id="dbTop" x2=".15" y2="1"><stop stop-color="#ede7ff"/><stop offset="1" stop-color="#ada0ff"/></linearGradient>
+    <path id="plate" d="M-89 -5 -10 -46Q0 -51 10 -46L89 -5Q99 0 89 6L10 47Q0 52 -10 47L-89 6Q-99 0 -89 -5Z"/>
+    <path id="rim" d="M-94 0V19Q-94 23 -89 26L-10 67Q0 72 10 67L89 26Q94 23 94 19V0Z"/>
+    <g id="leds" transform="translate(52 34) skewY(-27)">
+      <rect height="4" width="14" rx="2" fill="#00394a"/><circle cx="19" cy="2" r="2" fill="#ceffea"/><circle cx="26" cy="2" r="2" fill="#fff"/>
+    </g>
+    <g id="layer" stroke="#036b73" stroke-width="1.6" stroke-linejoin="round">
+      <use xlink:href="#rim" fill="url(#bottom)"/>
+      <use xlink:href="#plate" fill="url(#gap)"/>
+      <use xlink:href="#plate" fill="#0c757d" transform="translate(0,-6) scale(.86)"/>
+      <use xlink:href="#leds" stroke="none"/>
+      <path d="M-84 18 -59 31" stroke="#9cfff0" stroke-linecap="round"/>
+    </g>
+    <g id="disk" stroke="#483a98" stroke-width="1.6">
+      <ellipse cy="37" rx="64" ry="25" fill="#413279"/>
+      <path d="M-71 0V30A71 27 0 0 0 71 30V0" fill="url(#dbEdge)"/>
+      <ellipse rx="71" ry="27" fill="url(#dbTop)"/>
+      <path d="M-66 16Q-60 21 -49 24" fill="none" stroke="#c6bcff" stroke-linecap="round"/>
+      <g transform="translate(29,38) skewY(-15)" stroke="none">
+        <circle r="2.6" fill="#edf1ff"/><circle cx="9" r="2.6" fill="#d4cbff"/><rect x="17" y="-2.5" width="12" height="5" rx="2.5" fill="#443584"/>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="1024" height="358" class="paper"/>
+  <rect width="1024" height="358" fill="url(#grid)"/>
+
+  <!-- Clients, écran et terminal -->
+  <g id="client" transform="translate(143 156)">
+    <ellipse cx="-5" cy="74" rx="82" ry="20" fill="#476da8" opacity=".22" filter="url(#soft)"/>
+    <g stroke="#344f77" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M-83 45 13 3 87 49V58L-12 103Q-18 105 -24 102L-83 67Q-88 64 -88 59V51Z" fill="url(#edge)"/>
+      <path d="M-85 48 10 6Q15 4 19 6L84 45Q91 49 84 53L-13 95Q-18 97 -23 94L-85 57Q-92 52 -85 48Z" fill="url(#metal)"/>
+      <path d="m-65 49 76-33 38 22-76 33Z" fill="#8ca7da" stroke="#7292c0"/>
+      <path d="m-57 48 68-29m-61 34 68-30m-61 34 68-29m-61 33 68-29m-60 34L8 49" stroke="#476492" stroke-width="3.3" stroke-linecap="round"/>
+      <path d="m5 72 17-8 9 5-17 8Z" fill="#a2bbe4" stroke="#7896c0"/>
+      <path d="M-89 50V-53Q-89 -60 -83 -63L9 -104Q13 -106 18 -103L24 -99 21 5 -82 56 -87 53Z" fill="url(#frame)"/>
+      <g transform="matrix(1 -.445 0 1 -82 -57)">
+        <rect width="109" height="114" rx="7" fill="#415d87"/>
+        <rect x="5" y="5" width="99" height="103" rx="4" fill="url(#glass)" stroke="#192e50"/>
+        <g fill="#91bdf6" stroke="none">
+          <circle cx="14" cy="14" r="2.2"/><circle cx="21" cy="14" r="2.2"/><circle cx="28" cy="14" r="2.2"/>
+          <rect x="17" y="65" width="32" height="4" rx="2" fill="#75e8d1"/>
+          <rect x="17" y="75" width="51" height="4" rx="2"/>
+          <rect x="17" y="85" width="24" height="4" rx="2"/>
+        </g>
+        <path d="m19 32 12 10-12 10m18 0h14" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+      </g>
+    </g>
+    <g transform="matrix(1 -.42 0 1 3 -32)" stroke="#2d5391" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M0 8Q0 0 9 0H63L70 6 67 49H32L16 65 10 59V49H7Q0 49 0 42Z" fill="#82aeef"/>
+      <path d="M6 13Q6 5 15 5H65Q73 5 73 13V46Q73 54 65 54H31L16 65V54H14Q6 54 6 46Z" fill="#f3f9ff"/>
+      <g fill="#427be1" stroke="none"><circle cx="25" cy="30" r="4"/><circle cx="40" cy="30" r="4"/><circle cx="55" cy="30" r="4"/></g>
+    </g>
+  </g>
+
+  <!-- Service Go -->
+  <g id="service" transform="translate(512 96)">
+    <ellipse cy="132" rx="87" ry="23" fill="#007c79" opacity=".27" filter="url(#soft)"/>
+    <use xlink:href="#layer" y="80"/>
+    <use xlink:href="#layer" y="40"/>
+    <g stroke="#036b73" stroke-width="1.6">
+      <use xlink:href="#rim" fill="url(#side)"/><use xlink:href="#plate" fill="url(#top)"/>
+      <use xlink:href="#plate" fill="none" stroke="#c3fff4" stroke-width="1.6" transform="scale(.93)"/>
+    </g>
+    <use xlink:href="#leds"/>
+    <path d="M-84 18 -59 31" stroke="#c8fff7" stroke-width="1.6" stroke-linecap="round"/>
+    <g transform="translate(0 -1) scale(1.7 1.45)">
+      <path d="m-23 4 23 14L23 4v4L0 22-23 8Z" fill="#03786f"/>
+      <path d="m-23-3 23 14L23-3v4L0 15-23 1Z" fill="#06958b"/>
+      <path d="M-23-9 0-23 23-9V-5L0 9-23-5Z" fill="#03a595"/>
+      <path d="M-23-9 0-23 23-9 0 5Zm12 0L0-2 11-9 0-16Z" fill="white" fill-rule="evenodd"/>
+    </g>
+  </g>
+
+  <!-- Stockage transactionnel -->
+  <g id="storage" transform="translate(881 84)">
+    <ellipse cy="145" rx="78" ry="17" fill="#5745b1" opacity=".26" filter="url(#soft)"/>
+    <use xlink:href="#disk" y="92"/>
+    <use xlink:href="#disk" y="46"/>
+    <use xlink:href="#disk"/>
+    <ellipse rx="64" ry="22" stroke="#f8f6ff" stroke-width="1.5" fill="none"/>
+    <ellipse rx="40" ry="12.5" stroke="#9583e6" stroke-width="1.5" fill="#c6bbff"/>
+    <ellipse rx="17" ry="5.5" fill="#efeaff"/>
+  </g>
+
+  <g>
+    <path class="line" d="M243 109H397" marker-start="url(#arrow)"/>
+    <text class="protocol" x="320" y="94">MCP</text>
+    <text class="path" x="320" y="134">/mcp</text>
+    <path class="line" d="M243 196H397" marker-start="url(#arrow)"/>
+    <text class="protocol" x="320" y="181">HTTP · JSON</text>
+    <text class="path" x="320" y="221">/v1/knowledge</text>
+    <path class="line" d="M630 109H786"/><path class="line" d="M786 196H630"/>
+    <text class="protocol" x="708" y="94">Écriture</text>
+    <text class="protocol" x="708" y="181">Lecture</text>
+  </g>
+  <g class="name">
+    <text x="144" y="289">Agents et clients</text>
+    <text x="512" y="289">Mnémosyne</text>
+    <text x="881" y="289">FoundationDB</text>
+  </g>
+  <g class="detail">
+    <text x="144" y="315">Claude Code, Codex, scripts</text>
+    <text x="512" y="315">Service Go · droits par espace</text>
+    <text x="881" y="315">Notes, index et historique</text>
+  </g>
+  <!-- Seconde vue pour les écrans étroits, avec les mêmes illustrations. -->
+  <view id="portrait" viewBox="1024 0 360 454"/>
+  <g transform="translate(1024 0)">
+    <rect width="360" height="454" class="paper"/>
+    <rect width="360" height="454" fill="url(#grid)"/>
+    <use xlink:href="#client" transform="translate(-1 -5) scale(.5)"/>
+    <use xlink:href="#service" transform="translate(-186 153) scale(.5)"/>
+    <use xlink:href="#storage" transform="translate(-415 303) scale(.55)"/>
+    <g style="font-size:18px;font-weight:bold">
+      <text x="231" y="67">Agents et clients</text>
+      <text x="231" y="221">Mnémosyne</text>
+      <text x="231" y="375">FoundationDB</text>
+    </g>
+    <g class="detail" style="font-size:14px">
+      <text x="231" y="90">Claude Code, Codex, scripts</text>
+      <text x="231" y="244">Service Go · droits par espace</text>
+      <text x="231" y="398">Notes, index et historique</text>
+    </g>
+    <path d="M70 135V166M70 287V321" class="line" marker-start="url(#arrow)"/>
+    <g class="protocol" style="font-size:13px">
+      <text x="231" y="146">MCP · /mcp</text>
+      <text x="231" y="164">HTTP · /v1/knowledge</text>
+      <text x="231" y="309">Lecture et écriture</text>
+    </g>
+  </g>
+</svg>

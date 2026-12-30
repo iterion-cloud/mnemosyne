@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 514" role="img" aria-labelledby="titre description">
+  <title id="titre">Deux corrections en parallèle</title>
+  <desc id="description">L’agent A remplace la version v1. Le service refuse la correction de B fondée sur v1. B relit v2 et intègre les deux changements avant de créer v3. Les identifiants sont abrégés.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; font-size: 18px; text-anchor: middle; fill: #182b44 }
+      .bold { font-size: 20px; font-weight: bold; letter-spacing: -.3px }
+      .code { font: bold 16px Consolas, monospace }
+      .muted { font-size: 16px; fill: #52657e }
+      .sheet { fill: #fbfcfe } .dot { fill: #dce3ec }
+      .blue { color: #2a62bb; fill: #e8f1ff; stroke: #87aae9 }
+      .green { color: #02796f; fill: #def9f3; stroke: #53c4b0 }
+      .purple { color: #6a49bf; fill: #f0ebff; stroke: #b19cf0 }
+      .red { color: #ac3d29; fill: #ffede6; stroke: #e59b81 }
+      .ink { fill: currentColor; stroke: none }
+      .line { fill: none; stroke: #586e86; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #586e86 } .guide { stroke: #97a8bd; stroke-width: 1.5; stroke-dasharray: 6 6 }
+      @media (prefers-color-scheme: dark) {
+        .sheet { fill: #131f2e } .dot { fill: #2b3b50 }
+        text { fill: #f0f7ff } .muted { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+        .blue { color:#bcd8ff; fill:#1b3659 } .green { color:#77edda; fill:#123e40 }
+        .purple { color:#deceff; fill:#352a56 } .red { color:#ffb59f; fill:#502a25 }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+  </defs>
+  <rect width="100%" height="100%" class="sheet"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+  <g class="blue">
+    <rect x="30" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="138" y="61" class="bold ink">Agent A</text>
+  </g>
+  <path d="M138 82 V484" class="guide"/>
+  <g class="green">
+    <rect x="404" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="512" y="61" class="bold ink">Mnémosyne</text>
+  </g>
+  <path d="M512 82 V484" class="guide"/>
+  <g class="purple">
+    <rect x="778" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="886" y="61" class="bold ink">Agent B</text>
+  </g>
+  <path d="M886 82 V484" class="guide"/>
+  <g class="blue">
+    <rect x="74" y="106" width="876" height="42" rx="12" stroke-width="1.5"/>
+  <text x="512" y="133" class=" ink">Les deux agents ont lu la même note en version v1.</text>
+  </g>
+  <path class="line" d="M141 199h368"/>
+  <text x="325" y="187" class="code">replace · base = v1</text>
+  <path class="line" d="M509 239h-368" stroke-dasharray="6 4"/>
+  <text x="325" y="227" class="">Succès · nouvelle version v2</text>
+  <path class="line" d="M883 256h-368"/>
+  <text x="699" y="244" class="code">replace · base = v1</text>
+  <path class="line" d="M515 298h368" stroke-dasharray="6 4"/>
+  <text x="699" y="286" class="">Conflit · HTTP 409</text>
+  <g class="red">
+    <rect x="74" y="322" width="876" height="42" rx="12" stroke-width="1.5"/>
+  <text x="512" y="349" class=" ink">La note reste en v2. B la relit et intègre les deux corrections.</text>
+  </g>
+  <path class="line" d="M883 414h-368"/>
+  <text x="699" y="402" class="code">replace · base = v2 · nouvel op</text>
+  <path class="line" d="M515 466h368" stroke-dasharray="6 4"/>
+  <text x="699" y="454" class="">Succès · nouvelle version v3</text>
+  <!-- Portrait -->
+  <view id="portrait" viewBox="1024 0 440 550"/>
+  <g transform="translate(1024 0)">
+    <rect width="440" height="550" class="sheet"/>
+    <rect width="440" height="550" fill="url(#grid)"/>
+    <g class="blue"><rect x="6" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="70" y="47" style="font-size:15px;font-weight:700" class="ink">Agent A</text>
+    </g>
+    <path d="M70 66V530" class="guide"/>
+    <g class="green"><rect x="156" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="220" y="47" style="font-size:15px;font-weight:700" class="ink">Mnémosyne</text>
+    </g>
+    <path d="M220 66V530" class="guide"/>
+    <g class="purple"><rect x="306" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="370" y="47" style="font-size:15px;font-weight:700" class="ink">Agent B</text>
+    </g>
+    <path d="M370 66V530" class="guide"/>
+    <g class="blue"><rect x="24" y="86" width="392" height="44" rx="10" stroke-width="1.5"/>
+    <text x="220" y="113" style="font-size:16px;font-weight:700" class="ink">A et B ont lu la version v1.</text>
+    </g>
+    <text x="145" y="179" style="font-size:15px;font-weight:620">base = v1</text>
+    <text x="145" y="161" style="font-size:15px;font-weight:620">replace</text>
+    <path class="line" d="M73 190h144"/>
+    <text x="145" y="230" style="font-size:15px;font-weight:620">Succès · v2</text>
+    <path class="line" d="M217 241h-144" stroke-dasharray="6 4"/>
+    <text x="295" y="262" style="font-size:15px;font-weight:620">base = v1</text>
+    <text x="295" y="244" style="font-size:15px;font-weight:620">replace</text>
+    <path class="line" d="M367 273h-144"/>
+    <text x="295" y="308" style="font-size:15px;font-weight:620">Conflit · HTTP 409</text>
+    <path class="line" d="M223 319h144" stroke-dasharray="6 4"/>
+    <g class="red"><rect x="24" y="341" width="392" height="72" rx="10" stroke-width="1.5"/>
+    <text x="220" y="371" style="font-size:17px;font-weight:700" class="ink">La note reste en v2.</text>
+    <text x="220" y="395" style="font-size:16px;font-weight:500" class="ink">B la relit et intègre les deux corrections.</text>
+    </g>
+    <text x="295" y="464" style="font-size:15px;font-weight:620">base = v2</text>
+    <text x="295" y="446" style="font-size:15px;font-weight:620">replace · nouvel op</text>
+    <path class="line" d="M367 475h-144"/>
+    <text x="295" y="509" style="font-size:15px;font-weight:620">Succès · v3</text>
+    <path class="line" d="M223 520h144" stroke-dasharray="6 4"/>
+  </g>
+</svg>

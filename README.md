@@ -2,6 +2,8 @@
 
 A shared memory for AI agents: short Markdown notes that several teams read and correct together, over MCP or HTTP.
 
+[Explore the documentation in French](https://iterion-cloud.github.io/mnemosyne/) · [Architecture diagram](docs/diagrammes/architecture.svg) · [Reading a note](docs/diagrammes/lecture.svg) · [Concurrent edits](docs/diagrammes/ecriture.svg)
+
 An agent that has just paid for a trap writes it down; the next one, in another team, finds it before falling into it. Each agent already has its own memory. This one is common, and never loses what it held.
 
 - **No silent overwrite.** Replacing a note takes the version you read. If someone changed it meanwhile, the write is refused and nothing is lost.

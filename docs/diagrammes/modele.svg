@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 340" role="img" aria-labelledby="titre description">
+  <title id="titre">Comment adresser une note</title>
+  <desc id="description">L’espace demo fixe les droits. Le dossier outils/docker contient la note image-perimee. Toutes les versions de cette note sont conservées.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; font-size: 18px; text-anchor: middle; fill: #182b44 }
+      .bold { font-size: 20px; font-weight: bold; letter-spacing: -.3px }
+      .code { font: bold 16px Consolas, monospace }
+      .muted { font-size: 16px; fill: #52657e }
+      .sheet { fill: #fbfcfe } .dot { fill: #dce3ec }
+      .blue { color: #2a62bb; fill: #e8f1ff; stroke: #87aae9 }
+      .green { color: #02796f; fill: #def9f3; stroke: #53c4b0 }
+      .purple { color: #6a49bf; fill: #f0ebff; stroke: #b19cf0 }
+      .red { color: #ac3d29; fill: #ffede6; stroke: #e59b81 }
+      .ink { fill: currentColor; stroke: none }
+      .line { fill: none; stroke: #586e86; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #586e86 } .guide { stroke: #97a8bd; stroke-width: 1.5; stroke-dasharray: 6 6 }
+      @media (prefers-color-scheme: dark) {
+        .sheet { fill: #131f2e } .dot { fill: #2b3b50 }
+        text { fill: #f0f7ff } .muted { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+        .blue { color:#bcd8ff; fill:#1b3659 } .green { color:#77edda; fill:#123e40 }
+        .purple { color:#deceff; fill:#352a56 } .red { color:#ffb59f; fill:#502a25 }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+  </defs>
+  <rect width="100%" height="100%" class="sheet"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+  <text x="170" y="54" class="muted">ESPACE</text>
+  <text x="512" y="54" class="muted">DOSSIER</text>
+  <text x="854" y="54" class="muted">NOTE</text>
+  <g class="blue">
+    <rect x="41" y="82" width="258" height="104" rx="12" stroke-width="1.5"/>
+  <text x="170" y="128" class="code ink">space</text>
+  <text x="170" y="155" class="ink">demo</text>
+  </g>
+  <g class="green">
+    <rect x="383" y="82" width="258" height="104" rx="12" stroke-width="1.5"/>
+  <text x="512" y="128" class="code ink">page</text>
+  <text x="512" y="155" class="ink">outils/docker</text>
+  </g>
+  <g class="purple">
+    <rect x="725" y="82" width="258" height="104" rx="12" stroke-width="1.5"/>
+  <text x="854" y="128" class="code ink">block</text>
+  <text x="854" y="155" class="ink">image-perimee</text>
+  </g>
+  <path class="line" d="M307 134H374"/>
+  <path class="line" d="M649 134H716"/>
+  <text x="170" y="244" class="bold">Droits de l’agent</text>
+  <text x="170" y="275" class="muted">Lecture ou écriture</text>
+  <text x="512" y="244" class="bold">Classement par sujet</text>
+  <text x="512" y="275" class="muted">De 1 à 4 niveaux</text>
+  <text x="854" y="244" class="bold">Contenu Markdown</text>
+  <text x="854" y="275" class="muted">Texte et versions</text>
+  <!-- Portrait -->
+  <view id="portrait" viewBox="1024 0 440 390"/>
+  <g transform="translate(1024 0)">
+    <rect width="440" height="390" class="sheet"/>
+    <rect width="440" height="390" fill="url(#grid)"/>
+    <g class="blue"><rect x="48" y="24" width="344" height="86" rx="10" stroke-width="1.5"/>
+    <text x="220" y="61" style="font-size:19px;font-weight:700" class="ink">Espace · space</text>
+    <text x="220" y="85" style="font-size:16px;font-weight:500" class="ink">demo</text>
+    </g>
+    <g class="green"><rect x="48" y="152" width="344" height="86" rx="10" stroke-width="1.5"/>
+    <text x="220" y="189" style="font-size:19px;font-weight:700" class="ink">Dossier · page</text>
+    <text x="220" y="213" style="font-size:16px;font-weight:500" class="ink">outils/docker</text>
+    </g>
+    <path class="line" d="M220 115V146"/>
+    <g class="purple"><rect x="48" y="280" width="344" height="86" rx="10" stroke-width="1.5"/>
+    <text x="220" y="317" style="font-size:19px;font-weight:700" class="ink">Note · block</text>
+    <text x="220" y="341" style="font-size:16px;font-weight:500" class="ink">image-perimee</text>
+    </g>
+    <path class="line" d="M220 243V274"/>
+  </g>
+</svg>
