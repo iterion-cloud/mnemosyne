@@ -656,6 +656,69 @@ func post(s Service, params string) string {
 	return w.Body.String()
 }
 
+// A writer can reconcile a stale edit from the MCP error alone. Other refusals
+// must not attach note content, even when the storage layer returned a snapshot.
+func TestConflictOverMCP(t *testing.T) {
+	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	d := &desk{t: t, s: s, space: "demo"}
+	first := d.note("p", "b", "UI 3000")
+	tail := "\nAPI 9000"
+	latest := d.do(Input{Action: "append", Page: "p", Block: "b", Op: "add", Text: tail}).Events[0]
+	refuse := func(action, space, base, op string) string {
+		t.Helper()
+		params := map[string]any{"name": "knowledge_" + action, "arguments": Input{
+			Space: space, Page: "p", Block: "b", Op: op, Base: base, Text: "UI 5173",
+		}}
+		var response struct {
+			Result struct {
+				IsError           bool
+				Content           []struct{ Text string }
+				StructuredContent json.RawMessage
+			}
+		}
+		if err := json.Unmarshal([]byte(post(s, string(pack(params)))), &response); err != nil {
+			t.Fatal(err)
+		}
+		r := response.Result
+		if !r.IsError || len(r.Content) != 1 || r.StructuredContent != nil {
+			t.Fatal("expected one MCP error text")
+		}
+		return r.Content[0].Text
+	}
+	msg := refuse("replace", "demo", first, "edit")
+	var conflict struct {
+		Error   string
+		Current Snapshot
+	}
+	if err := json.Unmarshal([]byte(msg), &conflict); err != nil || !strings.HasPrefix(conflict.Error, "stale revision") ||
+		conflict.Current.ID != latest.ID || conflict.Current.Text != "UI 3000"+tail || len(msg) > 4096 {
+		t.Fatal("missing or incomplete current note")
+	}
+	for _, text := range []string{
+		refuse("replace", "other", first, "edit"),
+		refuse("archive", "demo", first, "retire"),
+		refuse("replace", "demo", first, "add"),
+	} {
+		if strings.Contains(text, "API 9000") || strings.Contains(text, latest.ID) {
+			t.Fatal("unrelated refusal included the note")
+		}
+	}
+	merged := d.do(Input{Action: "replace", Page: "p", Block: "b", Op: "merge", Base: conflict.Current.ID,
+		Text: strings.Replace(conflict.Current.Text, "3000", "5173", 1)}).Events[0]
+	if h := d.do(Input{Action: "history", Page: "p", Block: "b"}); len(h.Events) != 3 || merged.Parent != latest.ID {
+		t.Fatal("only the merged write should advance history")
+	}
+	// A string of newlines fits before JSON escaping, but the reply would not.
+	long := d.do(Input{Action: "append", Page: "p", Block: "b", Text: strings.Repeat("\n", 2500)}).Events[0]
+	if text := refuse("replace", "demo", merged.ID, "long"); text != stale.text {
+		t.Fatal("expected a short refusal for a large encoded reply")
+	}
+	d.do(Input{Action: "archive", Page: "p", Block: "b", Base: long.ID, Text: "moved"})
+	if text := refuse("replace", "demo", merged.ID, "late"); !strings.Contains(text, "archived") || strings.Contains(text, "API 9000") {
+		t.Fatal("expected an archive warning without the note")
+	}
+}
+
 // Over HTTP a conflict carries the version to merge. Two credentials are no credential.
 func TestConflictOverHTTP(t *testing.T) {
 	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}

@@ -26,15 +26,15 @@
     },
     {
       label: 'Conflit', title: 'Votre correction est refusée. Que faites-vous ?',
-      text: 'Vous proposez le port 5173 à partir de v1. Mnémosyne attend v2, qui contient aussi le port de l’API. Cette tentative ne crée aucune révision.',
+      text: 'Vous proposez le port 5173 à partir de v1. Mnémosyne joint v2 au refus. Elle contient aussi le port de l’API. Cette tentative ne crée aucune révision.',
       actor: 'codex', claude: 'A écrit v2', codex: 'v1 refusée',
       tool: 'replace', args: stale,
       guide: {
         action: 'read', title: 'Mnémosyne détecte le conflit',
-        text: 'Codex a préparé sa correction sur v1. Le service refuse le remplacement et conserve v2. Codex garde son brouillon et demande la dernière version.'
+        text: 'Codex a préparé sa correction sur v1. Le service refuse le remplacement et renvoie la note complète en v2. Codex peut l’utiliser tout de suite.'
       },
       choices: [
-        ['read', 'book', 'Relire la note', 'Ouvrir la version v2'],
+        ['read', 'book', 'Relire la note', 'Voir la v2 jointe au refus'],
         ['retry', 'sync', 'Réessayer tel quel', 'Renvoyer le brouillon sur v1'],
         ['stop', 'close', 'Abandonner', 'Ne rien publier']
       ]
@@ -42,12 +42,12 @@
   ];
   const review = {
     label: 'Relecture', title: 'Quel texte voulez-vous publier sur v2 ?',
-    text: 'Vous avez maintenant la bonne base. Votre brouillon corrige l’interface, mais il manque la ligne de Claude Code. Le texte envoyé remplacera toute la note.',
+    text: 'Vous lisez v2 dans la réponse, sans nouvel appel. Votre brouillon corrige l’interface, mais il manque la ligne de Claude Code. Le texte envoyé remplacera toute la note.',
     actor: 'codex', claude: 'A écrit v2', codex: 'Lit v2',
-    tool: 'read',
+    response: true,
     guide: {
       action: 'merge', title: 'Codex retrouve la ligne de Claude Code',
-      text: 'Codex relit v2 et y reporte sa correction. Il change le port de l’interface en 5173, garde le port 9000 de l’API et prépare un nouvel envoi basé sur v2.'
+      text: 'Codex lit v2 dans le refus, sans nouvel appel. Il change le port de l’interface en 5173, garde le port 9000 de l’API et prépare un nouvel envoi basé sur v2.'
     },
     choices: [
       ['merge', 'layers', 'Réunir les deux modifications', 'Interface 5173 et API 9000'],
@@ -230,7 +230,7 @@
     }
     if (actor) {
       const rail = $('.from-' + actor, story);
-      const toRight = tool === 'read' ? actor === 'codex' : actor === 'claude';
+      const toRight = tool === 'read' || step.response ? actor === 'codex' : actor === 'claude';
       rail.dataset.way = conflict ? 'refused' : toRight ? 'right' : 'left';
       const packet = el('span', '', 'packet');
       packet.append(icon('paper'));
@@ -253,14 +253,21 @@
       decisions.append(button);
     }
     showHistory(revisions, step.recoverable);
-    $('details', story).hidden = !tool;
-    if (tool) {
+    $('details', story).hidden = !tool && !step.response;
+    $('summary span', story).textContent = step.response ? 'Voir la réponse MCP' : 'Voir l’appel MCP';
+    if (step.response) {
+      $('summary code', story).textContent = 'knowledge_replace';
+      $('#arguments-demo').textContent = JSON.stringify({
+        error: 'stale revision…', current: {id: current.id, text: current.text}
+      }, null, 2);
+      $('details p', story).textContent = 'Extrait du texte de l’erreur. Si la note est absente ou tronquée, Codex appelle knowledge_read.';
+    } else if (tool) {
       $('summary code', story).textContent = 'knowledge_' + tool;
       $('#arguments-demo').textContent = JSON.stringify({
         space: 'demo', page: 'projets/atlas', block: 'ports-locaux', ...args
       }, null, 2);
       $('details p', story).textContent = conflict
-        ? 'Erreur d’outil MCP « stale revision ». L’équivalent en HTTP est le statut 409. Aucune révision créée.'
+        ? 'Erreur MCP « stale revision » avec la note v2. L’équivalent en HTTP est le statut 409. Aucune révision créée.'
         : tool === 'read' ? 'Note lue · current.id = ' + current.id
           : 'Écriture acceptée · events[0].id = ' + current.id;
     }
