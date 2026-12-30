@@ -575,6 +575,12 @@ func TestGuide(t *testing.T) {
 		if limit := fmt.Sprintf(" %d bytes", blockLimit); !strings.Contains(tool.InputSchema.Properties["text"].Description, limit) {
 			t.Errorf("%s: the schema does not give the limit of%s", action, limit)
 		}
+		if !tool.Annotations.ReadOnlyHint {
+			op := tool.InputSchema.Properties["op"].Description
+			if !strings.Contains(op, "1-80 characters, a-z A-Z 0-9 _ -") || !strings.Contains(op, "exact request as the same author") {
+				t.Errorf("%s: missing op format or retry guidance", action)
+			}
+		}
 	}
 	for tool, want := range map[string]bool{"index": true, "read": true, "search": true, "history": true, "changes": true, "export": true, "replace": false, "append": false, "archive": false} {
 		if got, ok := readonly["knowledge_"+tool]; !ok || got != want {

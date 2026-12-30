@@ -46,7 +46,7 @@ type Input struct {
 	Page   string `json:"page,omitempty" jsonschema:"folder path, four levels at most, such as projets/alpaga/ci"`
 	Block  string `json:"block,omitempty" jsonschema:"name of the note in its folder"`
 	Base   string `json:"base,omitempty" jsonschema:"id of the version you read, for replace and archive; empty to create"`
-	Op     string `json:"op,omitempty" jsonschema:"identifier you choose for this write, used once; resend the same one to retry"`
+	Op     string `json:"op,omitempty" jsonschema:"unique write ID on this note (1-80 characters, a-z A-Z 0-9 _ -). If the reply is lost, resend the exact request as the same author"`
 	Text   string `json:"text,omitempty" jsonschema:"Markdown, 12000 bytes at most; the first line is the note's line in the index"`
 	Query  string `json:"query,omitempty" jsonschema:"words that must all appear in the name or the text of the note"`
 	Cursor string `json:"cursor,omitempty" jsonschema:"cursor of the previous answer, to get what follows"`
@@ -111,7 +111,7 @@ var readonly = refusal{403, "access denied: you can only read this space"}
 var missing = refusal{404, "note not found"}
 var stale = refusal{409, "stale revision: the note exists or changed; read it again, merge, then send its id as base"}
 var unborn = refusal{409, "stale revision: no note at this address; leave base empty to create it"}
-var reused = refusal{409, "operation id reused: choose another op for another write"}
+var reused = refusal{409, "operation id reused: if the outcome is uncertain, check the op, author and arguments in this note's history before writing again. Use a new op for a different write."}
 var archived = refusal{409, "note archived: read why, then replace it or write elsewhere"}
 var large = refusal{413, fmt.Sprintf("block too large: %d bytes at most, continue in another block", blockLimit)}
 var wordy = refusal{413, fmt.Sprintf("reason too long: %d bytes at most", reasonLimit)}
