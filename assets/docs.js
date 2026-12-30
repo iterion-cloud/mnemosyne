@@ -131,11 +131,11 @@ $('.skip').onclick = e => {
 };
 
 let notice;
-async function copy(text) {
+async function copy(text, message = 'Copié !') {
   const toast = $('#toast');
   try {
     await navigator.clipboard.writeText(text);
-    toast.textContent = 'Copié !';
+    toast.textContent = message;
   } catch {
     window.prompt('Copiez le contenu sélectionné', text);
     return;
@@ -144,6 +144,7 @@ async function copy(text) {
   notice = setTimeout(() => { toast.textContent = ''; }, 1800);
 }
 $('#permalink').onclick = () => copy(links[pageIndex].href);
+$('#copy-prompt').onclick = () => copy($('#setup-prompt').textContent, 'Prompt copié !');
 for (const pre of all('pre')) {
   const button = control('button', 'copy', 'Copier cet exemple');
   button.onclick = () => copy($('code', pre).textContent);

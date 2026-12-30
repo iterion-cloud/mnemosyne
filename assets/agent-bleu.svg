@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 102">
+  <title>Agent bleu</title>
+  <defs>
+    <linearGradient id="shell" x2=".65" y2="1"><stop stop-color="#fff"/><stop offset=".6" stop-color="#bbddff"/><stop offset="1" stop-color="#739cf2"/></linearGradient>
+    <linearGradient id="face" x2="0" y2="1"><stop stop-color="#254772"/><stop offset="1" stop-color="#141f43"/></linearGradient>
+  </defs>
+  <ellipse cx="61" cy="96" rx="32" ry="3" fill="#326fea" opacity=".16"/>
+  <g stroke="#17385f" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="rotate(6 60 49)">
+      <path d="M54 23 43 9M65 23 76 9M16 74l13-11m62 1 11 8"/>
+      <g fill="#88c6ff"><circle cx="43" cy="8" r="4"/><circle cx="76" cy="8" r="4"/></g>
+      <rect x="36" y="58" width="46" height="31" rx="13" fill="#6e9deb"/>
+      <path d="m49 74 4 4-4 4m9-1h8" stroke="#e1faff" fill="none"/>
+      <rect x="12" y="33" width="95" height="26" rx="10" fill="#5987dc"/>
+      <rect x="19" y="16" width="81" height="53" rx="25" fill="url(#shell)"/>
+      <path d="M36 23q5-3 12-3h14" fill="none" stroke="white"/>
+      <rect x="26" y="29" width="62" height="31" rx="15" fill="url(#face)"/>
+      <path d="m38 40 5 5-5 5m34-10-5 5 5 5" stroke="#96daff" fill="none" stroke-width="3.3"/>
+      <path d="M51 48q4 5 8 0" fill="none" stroke="#d4f4ff"/>
+      <rect x="10" y="59" width="15" height="20" rx="7" transform="rotate(38 17 70)" fill="url(#shell)"/>
+      <rect x="94" y="63" width="15" height="20" rx="7" transform="rotate(-31 101 73)" fill="url(#shell)"/>
+    </g>
+    <path d="m16 13 4 6 6 3-6 2-4 6-2-6-6-2 6-3Z" fill="#90dbff" stroke="#437cc9" stroke-width="1.8"/>
+    <path d="M102 18h8m-4-4v8" stroke="#5a92ea"/>
+  </g>
+</svg>
