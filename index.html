@@ -404,7 +404,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
           <dt>409</dt><dd>Vérifiez la version, la réutilisation éventuelle de <code>op</code> et l’état archivé. <a href="#ecriture">Traiter le conflit</a>.</dd>
           <dt>413</dt><dd>Réduisez la taille du corps de requête, du texte final ou du motif d’archivage.</dd>
           <dt>429</dt><dd>Ralentissez avant de rejouer la même requête.</dd>
-          <dt>503</dt><dd>Contrôlez l’accès au stockage et le dernier rechargement de la politique d’accès.</dd>
+          <dt>503</dt><dd>Contrôlez l’accès à FoundationDB et l’initialisation du registre des agents.</dd>
           <dt>507</dt><dd>L’espace est plein. Les lectures continuent.</dd>
         </dl>
         <p>Pour les refus métier par MCP, consultez le message d’erreur de l’outil. Les deux interfaces appliquent les mêmes validations.</p>
@@ -417,12 +417,25 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
         <h2>Délimiter les accès</h2>
         <p>Le service écoute en HTTP sur le port <code>8080</code> dans un réseau isolé. Le proxy doit uniquement acheminer les requêtes clientes vers <code>/mcp</code> et <code>/v1/knowledge</code>. Réservez les deux routes suivantes au réseau interne, car elles ne demandent aucune authentification.</p>
         <dl class="facts">
-          <dt>GET /readyz</dt><dd>Teste la lecture dans FoundationDB. Renvoie <code>204</code> en cas de succès et <code>503</code> en cas d’indisponibilité.</dd>
+          <dt>GET /readyz</dt><dd>Vérifie que la réplique peut lire la version du registre des agents dans FoundationDB. Renvoie <code>204</code> en cas de succès et <code>503</code> en cas d’indisponibilité.</dd>
           <dt>GET /metrics</dt><dd>Expose à Prometheus la taille estimée des espaces autorisés, historique compris, et la limite d’écriture via <code>mnemosyne_space_bytes</code> et <code>mnemosyne_space_limit_bytes</code>.</dd>
         </dl>
-        <h2>Charger les droits</h2>
-        <p><code>FDB_CLUSTER_FILE</code> indique le fichier de connexion à FoundationDB. <code>AGENTS_FILE</code> indique le fichier qui associe les identités à leurs droits de lecture ou d’écriture par espace. Gardez ces fichiers hors du dépôt.</p>
-        <p>Remplacez la politique d’accès de manière atomique, puis envoyez <code>SIGHUP</code> à chaque processus. Une configuration invalide bloque les nouvelles requêtes jusqu’à un rechargement valide. Les appels déjà engagés peuvent se terminer. Vérifiez la révocation sur chaque réplique.</p>
+        <h2>Migrer les agents existants</h2>
+        <p>La CLI et le serveur utilisent <code>FDB_CLUSTER_FILE</code>. Réservez l’accès direct à FoundationDB aux processus de confiance. Les commandes d’administration ne sont accessibles ni par HTTP ni par MCP.</p>
+        <p>Suspendez les changements de droits. Avant de remplacer les anciennes répliques, exécutez la commande suivante avec le nouveau binaire et le fichier protégé en vigueur. L’import reprend les identités, les empreintes SHA-256 et les droits en une transaction. Les clients gardent leurs jetons.</p>
+        <pre><code>mnemosyne migrate --agents-file /policy/agents.json</code></pre>
+        <p>Relancer la commande avec le même fichier ne rétablit aucun droit supprimé. Le registre refuse un fichier différent après l’import. Réservez <code>mnemosyne init</code> aux installations neuves. Un registre déjà initialisé refuse une première migration.</p>
+        <p>Déployez le nouveau serveur, contrôlez <code>/readyz</code>, le guide MCP, une lecture et un refus sur chaque réplique. Retirez les anciennes répliques et leur automatisation avant de modifier les droits. Le serveur ne lit plus <code>AGENTS_FILE</code>. Revenir à une ancienne image peut réactiver des accès obsolètes.</p>
+        <h2>Administrer les accès à chaud</h2>
+        <p>L’agent garde son jeton aléatoire et transmet uniquement son empreinte hexadécimale dans un fichier protégé. Gardez ces fichiers hors du dépôt et des journaux. Chaque ligne ci-dessous illustre une opération indépendante.</p>
+        <pre><code>mnemosyne agent add alice --digest-file /private/alice.digest
+mnemosyne grant alice demo write
+mnemosyne grant alice demo read
+mnemosyne agent rotate alice --digest-file /private/remplacement.digest
+mnemosyne revoke alice demo
+mnemosyne agent disable alice</code></pre>
+        <p>Un nouvel agent n’a aucun droit. <code>grant</code> attribue la lecture ou la lecture et l’écriture sur un espace. <code>rotate</code> remplace le jeton et préserve l’identité et les droits. <code>revoke</code> retire un espace (403). <strong><code>disable</code> désactive définitivement l’identité et le jeton (401).</strong> En cas d’échec du nettoyage, répétez la désactivation.</p>
+        <p>Chaque réplique applique les changements dès la requête suivante, sans signal ni redémarrage. Une lecture déjà engagée peut se terminer. Une écriture vérifie le jeton et le droit dans sa transaction, y compris à chaque rejeu. Reconnectez le client MCP pour actualiser les consignes affichées.</p>
         <h2>Repères de capacité</h2>
         <div class="table-wrap">
           <table>
@@ -437,6 +450,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
           </table>
         </div>
         <h2>Arrêter ou restaurer</h2>
+        <p>Une sauvegarde native inclut les droits et leur historique à la date de la sauvegarde. Isolez la base restaurée et réappliquez les rotations, désactivations et retraits ultérieurs à partir d’un relevé protégé indépendant. Rouvrez le trafic après vérification des accès.</p>
         <p>Après <code>SIGTERM</code>, la réplique sert encore pendant 5 secondes, puis accorde jusqu’à 20 secondes aux requêtes en cours. Pour la restauration, le dépôt décrit un <a href="https://github.com/iterion-cloud/mnemosyne#operations">essai isolé avec les outils natifs de FoundationDB</a>. <code>export</code> sert à parcourir le journal applicatif.</p>
         <p class="source">Voir <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/cmd/mnemosyne/main.go">le démarrage du service</a> et <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/metrics.go">les métriques</a>.</p>
       </article>
