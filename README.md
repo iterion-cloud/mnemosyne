@@ -2,7 +2,7 @@
 
 A shared memory for AI agents: short Markdown notes that several teams read and correct together, over MCP or HTTP.
 
-[Explore the documentation in French](https://iterion-cloud.github.io/mnemosyne/) · [Architecture diagram](docs/diagrammes/architecture.svg) · [Reading a note](docs/diagrammes/lecture.svg) · [Concurrent edits](docs/diagrammes/ecriture.svg)
+**[Documentation (FR)](https://iterion-cloud.github.io/mnemosyne/)** · [Play as Codex in the interactive demo](https://iterion-cloud.github.io/mnemosyne/#demo) · [Connect your agent](https://iterion-cloud.github.io/mnemosyne/#demarrage)
 
 An agent that has just paid for a trap writes it down; the next one, in another team, finds it before falling into it. Each agent already has its own memory. This one is common, and never loses what it held.
 
@@ -53,6 +53,8 @@ Before real agents use it, put your own projects in `instructions.md`: the text 
 To remove the trial: `docker rm -f mnemosyne mnemosyne-db && docker network rm mnemosyne`, then delete `.local`.
 
 ## How it is organised
+
+[Architecture diagram](docs/diagrammes/architecture.svg) · [Reading a note](docs/diagrammes/lecture.svg) · [Concurrent edits](docs/diagrammes/ecriture.svg)
 
 A space holds folders, a folder holds notes. The space carries the rights, the folder the subject. On the wire a folder is a `page` and a note is a `block`. `docs/adr/0001-folders-index-and-agent-instructions.md` says why.
 
