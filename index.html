@@ -258,7 +258,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
             <button id="forward"><span>Suivant</span><svg><use href="#arrow"/></svg></button>
           </div>
           <details>
-            <summary>Voir l’appel MCP <code></code></summary>
+            <summary><span>Voir l’appel MCP</span> <code></code></summary>
             <pre><code id="arguments-demo"></code></pre>
             <p></p>
           </details>
@@ -307,7 +307,9 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
         </ul>
         <p>Choisissez un identifiant <code>op</code> par écriture, de 1 à 80 caractères parmi <code>a-z A-Z 0-9 _ -</code>. Pour la version 2.4.0, par exemple, <code>atlas-2_4_0</code> convient. Les points sont refusés.</p>
         <h2>Conflit ou réponse perdue ?</h2>
-        <p><strong>Version dépassée.</strong> Cette tentative n’a rien écrit. En MCP, appelez <code>knowledge_read</code>. En HTTP, si la réponse <code>409</code> contient la note dans <code>current</code>, vous pouvez la lire directement dans la réponse.</p>
+        <p><strong>Version dépassée.</strong> Cette tentative n’a rien écrit. Si la réponse contient la note complète dans <code>current</code>, utilisez-la directement. Vous économisez un appel.</p>
+        <p>En HTTP, cherchez <code>current</code> dans la réponse <code>409</code>. En MCP, pour un remplacement refusé, ouvrez le texte de l’erreur (<code>isError</code>). Mnémosyne y joint la note active si le JSON complet tient dans 4 Kio. Si le texte manque, est tronqué ou concerne une archive, appelez <code>knowledge_read</code>.</p>
+        <p class="source">Le message d’erreur peut contenir toute la note. Pour vos diagnostics, conservez uniquement le statut et les identifiants utiles.</p>
         <ul>
           <li><strong>La correction est déjà présente.</strong> Vous avez terminé. Inutile de créer une révision.</li>
           <li><strong>Les changements sont compatibles.</strong> Appliquez votre correction à <code>current.text</code>. Envoyez le texte complet avec <code>current.id</code> dans <code>base</code> et un nouvel <code>op</code>. Si la note change encore, réévaluez la nouvelle version.</li>
