@@ -1,0 +1,179 @@
+/* Accès directs et prompt de connexion */
+.shortcuts, .shortcuts a, .watch, .setup > div { display: flex; align-items: center }
+.shortcuts { flex-wrap: wrap; gap: 12px 25px; margin: -10px 0 24px }
+.shortcuts a, .watch { gap: 7px; color: var(--accent); font-size: 14px; font-weight: 610; text-decoration: none }
+.shortcuts a:hover, .watch:hover { text-decoration: underline }
+.shortcuts a:first-child, .watch { background: var(--tint); padding: 8px 14px; border-radius: 9px; width: fit-content }
+.shortcuts svg, .watch svg { width: 16px; height: 16px }
+.setup { padding: 20px 24px; border-radius: 15px; border: 1px solid var(--line); background: var(--panel) }
+.setup > div { flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 15px }
+.setup h2 { font-size: 21px; margin: 0 }
+#setup-prompt { white-space: pre-wrap; font-size: 15px; max-width: 90ch; margin: 0; user-select: all }
+.prompt-hint { font-size: 14px; color: var(--muted) }
+#copy-prompt, .controls button { min-height: 39px; padding: 9px 15px; border-radius: 9px; font-size: 14px; font-weight: 600 }
+#copy-prompt, #auto { background: var(--accent); color: var(--bg) }
+#copy-prompt:hover, #auto:hover { background: color-mix(in srgb, var(--accent) 84%, var(--ink)) }
+#copy-prompt svg, .controls svg { width: 17px; height: 17px }
+
+/* La note au centre reste la dernière version validée par le service. */
+#story {
+  --warn: #b24521;
+  --warn-bg: #ffede3;
+  --travel: .88s;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--bg);
+  box-shadow: 0 5px 16px #13233907;
+}
+[data-theme=minuit] #story { --warn: #ffb59a; --warn-bg: #522d2a }
+.story-steps, .controls, .store, .note div, .narration > div { display: flex; align-items: center }
+.story-steps { padding: 0 13px; border-bottom: 1px solid var(--line) }
+.story-steps button { flex: 1; position: relative; gap: 7px; min-height: 55px; font-size: 13px; font-weight: 580; color: var(--muted) }
+.story-steps b { display: grid; place-items: center; width: 23px; height: 23px; border-radius: 50%; font-size: 12px; font-weight: 650; background: var(--panel); border: 1px solid var(--line) }
+.story-steps button[aria-current], .story-steps button:hover { color: var(--accent) }
+.story-steps [aria-current] b { background: var(--accent); color: var(--bg); border-color: transparent }
+.story-steps [aria-current]::after { content: ''; position: absolute; bottom: -1px; width: 94%; height: 3px; border-radius: 4px; background: currentColor }
+.scene {
+  display: grid;
+  grid-template-columns: 19% 1fr 35% 1fr 19%;
+  align-items: center;
+  padding: 35px 3%;
+  background: radial-gradient(circle, var(--line) 1px, transparent 1.15px) center / 18px 18px, var(--canvas);
+}
+.actor { display: grid; justify-items: center; font-size: 16px; line-height: 1.4; gap: 6px }
+.actor strong { letter-spacing: -.025em }
+.actor span { font-size: 12px; padding: 4px 9px; background: var(--panel); border-radius: 8px; color: var(--muted); font-weight: 550 }
+.actor img { display: block; width: min(91%, 113px); height: auto }
+.actor:not(.speaking) img { opacity: .8 }
+.claude.speaking span { background: var(--warn-bg); color: var(--warn) }
+.codex.speaking span { background: var(--sky-bg); color: var(--sky) }
+.shared { background: var(--bg); border-radius: 14px; box-shadow: 0 5px 0 var(--tint), 0 10px 22px #1e3c5014; border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line)) }
+.store { padding: 11px 15px; gap: 7px; font-size: 14px; font-weight: 670; color: var(--ink); letter-spacing: -.02em; border-bottom: 1px solid var(--line) }
+.store b { font: bold 14px var(--mono); border-radius: 6px; background: var(--tint); color: var(--accent); margin-left: auto; padding: 4px 8px }
+[data-theme=sakura] .store img { filter: hue-rotate(159deg) }
+.note { padding: 14px 15px 15px; line-height: 1.4 }
+.note strong { display: block; font-size: 17px; letter-spacing: -.035em; margin: 2px 6px 11px }
+.note div { justify-content: space-between; font-size: 14px; padding: 6px; border-radius: 6px; margin-top: 3px }
+.note b, .note del { font: 600 14px var(--mono) }
+.note del { color: var(--muted); font-size: 12px }
+#story:is([data-stage=Création],[data-stage=Correction]) .interface,
+#story[data-stage=Ajout] .backend { background: var(--tint); color: var(--accent) }
+#story[data-stage=Conflit] .codex span, #story[data-stage=Conflit] .counter { background: var(--warn-bg); color: var(--warn) }
+#story[data-stage=Conflit] .story-steps [aria-current] { color: var(--warn) }
+#story[data-stage=Conflit] .story-steps [aria-current] b { background: var(--warn) }
+
+.rail { position: relative; height: 2px; margin: -36px 10px 0; border-top: 2px dashed var(--line) }
+.rail[data-way] { color: var(--accent); border-color: currentColor }
+.rail[data-way]::after { content: ''; position: absolute; width: 8px; height: 8px; top: -6px; right: 0; border-top: 2px solid; border-right: 2px solid; transform: rotate(45deg) }
+.rail[data-way=left]::after { right: auto; left: 0; transform: rotate(-135deg) }
+.rail[data-way=refused] { color: var(--warn) }
+.rail[data-way=refused]::after { display: none }
+.rail > svg { position: absolute; top: -13px; left: -9px; width: 24px; height: 24px; background: var(--warn-bg); padding: 4px; border-radius: 50%; stroke-width: 3 }
+.packet { display: grid; place-items: center; position: absolute; top: -1px; left: 50%; transform: translate(-50%,-50%); background: var(--bg); width: 31px; height: 31px; border-radius: 9px; border: 1px solid; box-shadow: 0 3px 6px #12274512 }
+.rail[data-way=refused] .packet { left: 64% }
+.narration { padding: 19px 25px 0; border-top: 1px solid var(--line) }
+.narration > div { gap: 12px }
+.counter { font: bold 13px var(--mono); padding: 6px 9px; border-radius: 7px; color: var(--accent); background: var(--tint); flex: none }
+.narration h2 { font-size: 21px; margin: 0 }
+.narration p { font-size: 15px; line-height: 1.6; min-height: 4.8em; margin: 10px 0 0; max-width: 94ch }
+.controls { gap: 9px; padding: 15px 25px 21px }
+.controls button:not(#auto) { border: 1px solid var(--line) }
+.controls button:not(#auto):enabled:hover { background: var(--panel); color: var(--accent) }
+#auto { margin-right: auto }
+#back svg { transform: rotate(180deg) }
+#story details { padding: 13px 25px; background: var(--panel); border-top: 1px solid var(--line); font-size: 14px }
+#story summary { cursor: pointer; color: var(--ink); font-weight: 570 }
+#story summary code { color: var(--accent); font-weight: 600; padding-left: 9px }
+#story details p { margin: 12px 0 }
+
+/* Les requêtes vont vers le centre. La lecture et le refus repartent vers Codex. */
+@media (prefers-reduced-motion: no-preference) {
+  .packet { animation: across var(--travel) ease-in-out }
+  .rail[data-way=left] .packet { animation-direction: reverse }
+  .rail[data-way=refused] .packet { animation: rejected 1.35s ease-in-out }
+  .rail[data-way=refused] > svg { animation: block .5s .45s backwards }
+  .speaking img { animation: nod .65s ease-in-out }
+  #story:is([data-stage=Lecture],[data-stage=Relecture]) .codex span { animation: arrive .48s .65s backwards }
+  #story:is([data-stage=Création],[data-stage=Correction]) .interface, #story[data-stage=Ajout] .backend { animation: arrive .52s .59s backwards }
+  #story[data-stage=Conflit] .shared { animation: denied .4s .54s }
+  .playing .story-steps [aria-current]::after {
+    transform-origin: left;
+    animation: elapsed var(--duration) linear;
+  }
+}
+@keyframes elapsed { from { transform: scaleX(0) } }
+@keyframes across {
+  0% { opacity: 0; left: 0% }
+  20%, 81% { opacity: 1 }
+  100% { opacity: 0; left: 100% }
+}
+@keyframes rejected {
+  0% { left: 100%; opacity: 0 }
+  18% { opacity: 1 }
+  44%, 55% { left: 22% }
+  100% { left: 64% }
+}
+@keyframes block { from { opacity: 0; transform: scale(.3) } 60% { transform: scale(1.25) } }
+@keyframes nod { 40% { transform: translateY(-7px) rotate(4deg) } 80% { transform: rotate(-2deg) } }
+@keyframes arrive { from { transform: translateY(-6px); opacity: .22 } }
+@keyframes denied { 20%,60% { transform: translateX(-4px) } 40%,80% { transform: translateX(4px) } }
+
+@media (max-width: 1090px) {
+  .scene { padding-inline: 1.5% }
+  .note { padding-inline: 9px }
+  .store { padding-inline: 12px }
+  .story-steps { padding-inline: 8px }
+  .story-steps button { font-size: 12px; gap: 4px }
+  .actor span { font-size: 11px }
+}
+@media (max-width: 755px) {
+  .story-steps button { min-height: 46px }
+  .story-steps button span { display: none }
+  .story-steps b { width: 27px; height: 27px }
+  .scene { grid-template-columns: 29% 1fr 22% 1fr 29%; padding: 15px 2% 20px; row-gap: 12px }
+  .actor { font-size: 13px; gap: 3px; text-align: center; align-self: start }
+  .actor img { width: 71px }
+  .actor span { font-size: 10px; padding: 4px }
+  .shared { display: contents }
+  .store { flex-direction: column; font-size: 11px; gap: 2px; padding: 0; border: 0 }
+  .store img { width: 38px; height: 38px }
+  .store b { margin: 3px 0 0; font-size: 12px; padding: 3px 6px }
+  .note { grid-row: 2; grid-column: 1 / -1; width: min(94%, 365px); margin: 0 auto; padding: 9px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 3px 0 var(--tint) }
+  .note strong { font-size: 15px; margin-bottom: 4px }
+  .note div { font-size: 13px; margin-top: 0; padding-block: 4px }
+  .rail { margin: -35px 0 0 }
+  .packet { width: 21px; height: 21px; border-radius: 6px }
+  .packet svg { width: 14px; height: 14px }
+  .rail > svg { width: 17px; height: 17px; top: -9px; left: -6px; padding: 2px }
+  .narration { padding: 15px 14px 0 }
+  .narration h2 { font-size: 17px }
+  .narration p { font-size: 14px; min-height: 6.4em }
+  .counter { font-size: 12px; padding: 5px 6px }
+  .controls { padding: 13px 14px 17px; gap: 5px }
+  .controls button { font-size: 13px; padding: 8px 10px; gap: 5px }
+  #story details { padding: 12px 14px }
+  #story summary code { font-size: 12px; padding-left: 3px }
+  .setup { padding: 17px }
+  #setup-prompt { font-size: 14px }
+}
+@media (max-width: 525px) {
+  #back span { display: none }
+  .shortcuts a, .watch { font-size: 13px }
+  #copy-prompt { width: 100% }
+  .narration p { min-height: 8em }
+  .narration > div { min-height: 43px }
+}
+@media (max-width: 370px) {
+  .controls { padding-inline: 8px }
+  .controls button { padding-inline: 7px; font-size: 12px }
+  .actor strong { font-size: 12px }
+  #story summary code { display: block; padding: 6px 0 0 }
+  .narration p { min-height: 9.6em }
+}
+@media (min-width: 756px) and (max-height: 835px) {
+  #demo .lead { margin-bottom: 18px }
+  .scene { padding-block: 20px }
+  .narration { padding-top: 15px }
+  .controls { padding-block: 8px 17px }
+}
