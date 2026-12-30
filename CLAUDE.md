@@ -103,7 +103,29 @@ Préciser dans le compte rendu le stockage utilisé et les contrôles exécutés
 
 Avant un push ou un déploiement, actualiser les références distantes et examiner les changements concurrents, les workflows, les scripts exécutés, leurs déclencheurs et leurs sorties. Ne jamais afficher ni publier de secrets, de politiques d’accès, de notes privées ou d’environnements complets. Une erreur MCP peut contenir une note. Voir [SECURITY.md](SECURITY.md).
 
-**Documentation.** GitHub Pages publie `/docs` depuis `main`. Tester avec `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs`, vérifier les liens relatifs, les thèmes et le parcours de conflit de la démo. Après publication, contrôler le [site](https://iterion-cloud.github.io/mnemosyne/). Cette opération est indépendante de l’API.
+### Publier la documentation
+
+Modifier `docs/` sur `main`. Tester avec `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs`, vérifier les liens relatifs, les thèmes et le parcours de conflit de la démo. GitHub Actions est désactivé sur ce dépôt. Pour conserver le lien `AGENTS.md` à la racine de `main`, Pages sert la racine de `gh-pages`, qui contient uniquement les fichiers suivis de `docs/`, dont `.nojekyll`.
+
+Après chaque mise à jour de `docs/` poussée sur `main`, exécuter ce bloc depuis la racine du dépôt au commit relu. Examiner aussi les fichiers qui deviendront des fichiers racine sur `gh-pages`. Ne jamais modifier cette branche à la main ni forcer sa mise à jour.
+
+```bash
+(
+set -euo pipefail
+git fetch origin
+source=$(git rev-parse origin/main)
+[[ $(git rev-parse HEAD) == "$source" ]] || { echo "Réexaminer main avant publication." >&2; exit 1; }
+site=$(git subtree split --prefix=docs "$source")
+[[ $(git rev-parse "$site^{tree}") == $(git rev-parse "$source:docs") ]]
+git ls-tree -r --format='%(objectmode)' "$site" | awk '!/^100(644|755)$/ {exit 1}'
+for file in index.html .nojekyll; do
+    [[ $(git cat-file -t "$site:$file") == blob ]] || { echo "Fichier attendu dans docs/ : $file" >&2; exit 1; }
+done
+git push --no-follow-tags origin "$site:refs/heads/gh-pages"
+)
+```
+
+Attendre le succès du déploiement GitHub Pages pour le commit publié, puis comparer le [site](https://iterion-cloud.github.io/mnemosyne/) et ses ressources à `origin/main:docs`. Cette opération est indépendante de l’API.
 
 ### Migrer les droits vers FoundationDB
 
