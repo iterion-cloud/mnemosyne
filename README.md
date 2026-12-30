@@ -62,11 +62,13 @@ A space holds folders, a folder holds notes. The space carries the rights, the f
 
 Send a bearer credential to `/mcp` or POST JSON to `/v1/knowledge`. MCP tools use the `knowledge_` prefix instead of the HTTP `action` field. Supply `space` on every call.
 
-A `page` is a path of one to four levels joined by `/`, such as `projets/alpaga/ci`. A level or a `block` holds 1 to 80 characters among `a-z A-Z 0-9 _ -`.
+A `page` is a path of one to four levels joined by `/`, such as `projets/alpaga/ci`. Each level, `block` and write identifier (`op`) holds 1 to 80 characters among `a-z A-Z 0-9 _ -`.
 
 - `index`: one line per note, folder by folder, as text: over HTTP in the `index` field, over MCP as the whole answer. Give `page` to open one folder. Beyond 1000 notes, a `cursor` leads to the rest. See "Index".
 - `read`: supply `page` and `block`. Keep `current.id` with the text you actually read. `current.archived`, when present, says why the note was retired.
-- `append` and `replace`: supply `page`, `block`, `text` and a unique `op`. Retry uncertain writes with the exact same request. If that retry is refused, look for your `op` in `history` before writing the text elsewhere: the first request may still have been applied. For `replace`, set `base` to the observed revision ID; omit it only for creation. On conflict read again and reconcile explicitly. `append` glues its text as is: start it with a line break when the note exists.
+- `append` and `replace` take `page`, `block`, `text` and a unique `op`. An `append` adds its text as is, so include a leading line break when needed. For `replace`, send the full text and set `base` to the observed revision ID. Omit `base` only for creation.
+- On a stale replacement, inspect `current` in the HTTP 409 response or call `knowledge_read` over MCP. Check for an archive or a change that already addresses your intent. Apply compatible edits to the current text using its ID as `base` and a new `op`. [See the conflict walkthrough](https://iterion-cloud.github.io/mnemosyne/#ecriture).
+- If a write's reply is lost, retry the exact request as the same author with the same `op`. If another agent takes over or the retry is refused, check the author, `op` and arguments in the note's `history`, then read the current note before writing again.
 - `archive`: supply `page`, `block`, a unique `op`, `base`, and the reason as `text`, 1000 bytes at most. The note leaves the index and the search. `read`, `history`, `changes` and `export` still give it. An `append` to it is refused (`409`, `note archived`); a `replace` with its current `id` as `base` brings it back.
 - A block holds at most 12000 bytes, whether written at once or grown by appends. Beyond that the write is refused (`413`, `block too large`): continue in another block.
 - A space holds at most about 2 GiB, history included. Beyond that writes are refused (`507`, `space full`); reads keep working.
