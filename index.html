@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Mnémosyne · Documentation</title>
+  <meta name="description" content="Architecture et flux de la mémoire partagée Mnémosyne. Suivez une note depuis un client MCP ou HTTP jusqu’à FoundationDB et explorez les neuf opérations du service.">
+  <link rel="icon" href="assets/mnemosyne.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/inter-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="assets/docs.css">
+  <script defer src="assets/docs.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="tree" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="6" rx="1.5"/><rect x="2" y="16" width="7" height="6" rx="1.5"/><rect x="15" y="16" width="7" height="6" rx="1.5"/><path d="M12 8v4M5.5 16v-4h13v4"/></symbol>
+    <symbol id="box" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 3 14h8l-1 8 11-12h-8z"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M2 5Q7 3 12 6q5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 6v15"/></symbol>
+    <symbol id="pen" viewBox="0 0 24 24"><path d="M17 3a3 3 0 0 1 4 4L8 20l-6 2 2-6zM14 6l4 4"/></symbol>
+    <symbol id="archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1.5"/><path d="M4 8v12q0 1 1 1h14q1 0 1-1V8m-11 5h6"/></symbol>
+    <symbol id="sync" viewBox="0 0 24 24"><path d="M21 5v6h-6M3 19v-6h6M4 8a9 9 0 0 1 17 2M3 14a9 9 0 0 0 17 2"/></symbol>
+    <symbol id="code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 3l-4 18"/></symbol>
+    <symbol id="pulse" viewBox="0 0 24 24"><path d="M1 12h6l3-9 4 18 3-9h6"/></symbol>
+    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7a11.5 11.5 0 0 0-3.64 22.4c.58.1.79-.25.79-.56v-2.15c-3.2.7-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.71.08-.71 1.16.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.36.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.18-3.09-.12-.29-.51-1.46.12-3.05 0 0 .97-.31 3.16 1.18a10.94 10.94 0 0 1 5.76 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .7Z"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 6 6"/></symbol>
+    <symbol id="palette" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20c4 0 0-5 3-6s7 1 7-5c0-5-5-9-10-9Z"/><g stroke="none" fill="currentColor"><circle cx="7" cy="10" r="1.55"/><circle cx="11" cy="6.8" r="1.55"/><circle cx="16" cy="8" r="1.55"/><circle cx="7.5" cy="15.3" r="1.55"/></g></symbol>
+    <symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+    <symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m10 13 4-4M7 10l-3 3a5 5 0 0 0 7 7l3-3M10 7l3-3a5 5 0 0 1 7 7l-3 3"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M3 16v4q0 1 1 1h16q1 0 1-1v-4"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+    <symbol id="terminal" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m6 9 3 3-3 3m6 0h5"/></symbol>
+    <symbol id="database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="3.5"/><path d="M4 5.5v13c0 4.7 16 4.7 16 0v-13M4 12c0 4.7 16 4.7 16 0"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M5 16H4q-1 0-1-2V5q0-2 2-2h10q1 0 1 2"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+  </svg>
+
+  <a class="skip" href="#contenu">Aller au contenu</a>
+  <header>
+    <div class="bar">
+      <button id="menu-toggle" class="icon-btn interactive" aria-controls="sidebar" aria-expanded="false" aria-label="Menu"><svg><use href="#menu"/></svg></button>
+      <a class="brand" href="#architecture"><img src="assets/mnemosyne.svg" alt="" width="34" height="34">Mnémosyne</a>
+      <span class="docs-name">Documentation</span>
+      <button id="find" class="interactive" aria-label="Rechercher dans la documentation"><svg><use href="#search"/></svg><span>Rechercher…</span><kbd>Ctrl K</kbd></button>
+      <a class="github" href="https://github.com/iterion-cloud/mnemosyne" aria-label="Dépôt GitHub"><svg><use href="#github"/></svg><span>GitHub</span><svg class="small"><use href="#external"/></svg></a>
+      <div class="themes interactive">
+        <button id="theme" aria-expanded="false" aria-controls="theme-options" title="Changer de thème" aria-label="Changer de thème">
+          <svg><use href="#palette"/></svg><span>Thème</span><svg class="small"><use href="#next"/></svg>
+        </button>
+        <div id="theme-options" hidden>
+          <strong>Thème</strong>
+          <button data-choice="system"><i></i>Système</button>
+          <button data-choice="lagon"><i></i>Lagon</button>
+          <button data-choice="minuit"><i></i>Minuit</button>
+          <button data-choice="sakura"><i></i>Sakura</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside id="sidebar">
+      <nav aria-label="Documentation">
+        <h2>Comprendre</h2>
+        <a href="#architecture"><svg><use href="#layers"/></svg>Vue d’ensemble</a>
+        <a href="#modele"><svg><use href="#tree"/></svg>Modèle de données</a>
+        <a href="#demarrage"><svg><use href="#bolt"/></svg>Démarrage rapide</a>
+        <h2>Flux de données</h2>
+        <a href="#lecture"><svg><use href="#book"/></svg>Lecture et recherche</a>
+        <a href="#ecriture"><svg><use href="#pen"/></svg>Écriture et conflits</a>
+        <a href="#archivage"><svg><use href="#archive"/></svg>Archivage</a>
+        <a href="#synchronisation"><svg><use href="#sync"/></svg>Synchronisation</a>
+        <h2>Référence</h2>
+        <a href="#api"><svg><use href="#code"/></svg>API et outils MCP</a>
+        <a href="#exploitation"><svg><use href="#pulse"/></svg>Exploitation</a>
+      </nav>
+      <button class="tip interactive" title="Afficher une autre astuce">
+        <img src="assets/memo.svg" alt="" width="78" height="64">
+        <strong>L’astuce de Mémo<svg><use href="#sync"/></svg></strong>
+        <span aria-live="polite">Une note <code>a-propos</code> donne à son dossier une description dans l’index.</span>
+      </button>
+      <div class="version"><span>Version pilote</span><a href="https://github.com/iterion-cloud/mnemosyne/blob/main/LICENSE">Licence MIT</a></div>
+    </aside>
+    <button class="scrim" tabindex="-1" aria-label="Fermer le menu"></button>
+
+    <main id="contenu" tabindex="-1">
+      <div class="context interactive">
+        <div class="crumb"><span></span><svg><use href="#next"/></svg><strong></strong></div>
+        <button id="permalink" aria-label="Copier le lien de cette page"><svg><use href="#link"/></svg><span>Copier le lien</span></button>
+      </div>
+      <article id="architecture">
+        <h1>Architecture de Mnémosyne</h1>
+        <p class="lead">Mnémosyne donne aux agents IA de plusieurs équipes une mémoire commune. Ils y lisent et corrigent des notes Markdown via MCP ou HTTP, sans perdre les versions précédentes.</p>
+        <figure id="overview">
+          <div class="canvas"><img src="diagrammes/architecture.svg" alt="Les agents IA et les scripts passent par /mcp ou /v1/knowledge. Le service Go contrôle les droits par espace et lit ou écrit les notes dans FoundationDB." width="1024" height="358"></div>
+        </figure>
+
+        <h2>Les trois composants</h2>
+        <div class="components">
+          <section>
+            <h3><span><svg><use href="#terminal"/></svg></span>Agents et clients</h3>
+            <p>Un agent appelle un outil MCP. Un script envoie du JSON par HTTP. Tous deux choisissent l’espace et la note à consulter.</p>
+            <a href="#demarrage">Connecter un client <svg><use href="#arrow"/></svg></a>
+          </section>
+          <section>
+            <h3><span><svg><use href="#layers"/></svg></span>Service Go</h3>
+            <p>Mnémosyne identifie l’auteur, vérifie ses droits et applique les mêmes règles aux neuf opérations des deux interfaces.</p>
+            <a href="#api">Explorer les opérations <svg><use href="#arrow"/></svg></a>
+          </section>
+          <section>
+            <h3><span><svg><use href="#database"/></svg></span>FoundationDB</h3>
+            <p>Une seule transaction enregistre la note, actualise son titre dans l’index et conserve la trace de chaque modification.</p>
+            <a href="#modele">Voir le modèle de données <svg><use href="#arrow"/></svg></a>
+          </section>
+        </div>
+
+        <h2>D’une équipe à l’autre</h2>
+        <ol class="steps">
+          <li><strong>Une équipe documente un piège.</strong> Après un échec de compilation, son agent constate que l’ancienne image Docker tourne encore. Il crée la note <code>image-perimee</code> dans <code>outils/docker</code> avec <code>replace</code>.</li>
+          <li><strong>Une autre équipe retrouve la note.</strong> Un agent autorisé sur le même espace voit son titre dans l’index. Il demande le texte avec <code>read</code> et vérifie l’image avant de poursuivre.</li>
+          <li><strong>La correction profite à tous.</strong> L’agent précise la procédure en indiquant la version qu’il a lue. Si quelqu’un l’a modifiée entre-temps, le service <a href="#ecriture">signale le conflit</a>.</li>
+        </ol>
+        <p class="callout">Chaque agent garde sa mémoire de session. Seules les notes qu’un agent écrit explicitement dans un espace deviennent accessibles aux autres agents autorisés.</p>
+      </article>
+
+      <article id="modele">
+        <h1>Modèle de données</h1>
+        <p class="lead">Trois champs suffisent pour retrouver une note. L’espace détermine qui y a accès, le dossier indique le sujet et le nom désigne la note.</p>
+        <figure>
+          <div class="canvas"><img src="diagrammes/modele.svg" width="1024" height="340" alt="Dans l’espace demo, le dossier outils/docker contient la note image-perimee. Ces trois niveaux correspondent à space, page et block."></div>
+          <figcaption>L’adresse d’une note</figcaption>
+        </figure>
+        <h2>Comment classer une note</h2>
+        <ul>
+          <li><code>space</code> est obligatoire. Le rôle <code>read</code> donne les six opérations de consultation. Le rôle <code>write</code> ajoute les trois opérations d’écriture.</li>
+          <li><code>page</code> est un chemin de un à quatre niveaux séparés par <code>/</code>. Écrire la première note suffit à faire apparaître le dossier. Pour les listes, indiquer un dossier inclut ses sous-dossiers.</li>
+          <li><code>block</code> désigne une note Markdown. Sa première ligne contenant une lettre ou un chiffre fournit le titre de l’index, sans les marques <code>#</code> initiales et dans la limite de 150 caractères.</li>
+        </ul>
+        <p>Les noms d’espace, de niveau et de note acceptent de 1 à 80 caractères parmi <code>a-z A-Z 0-9 _ -</code>. Les majuscules comptent. La note spéciale <code>a-propos</code> présente le dossier dans l’index et ne compte pas dans son total.</p>
+        <h2>Ce qu’une écriture enregistre</h2>
+        <figure>
+          <div class="canvas"><img src="diagrammes/transaction.svg" width="1024" height="458" alt="Une transaction met à jour current et index, garde op pour le rejeu, et ajoute une révision à history et events."></div>
+          <figcaption>Une transaction, cinq mises à jour</figcaption>
+        </figure>
+        <p><code>read</code> et <code>search</code> consultent l’état courant. L’index exploite une ligne par note active. Le service garde aussi l’opération pour reconnaître un nouvel envoi de la même requête. Chaque révision rejoint l’historique de la note et le journal de l’espace, dans l’ordre de validation de FoundationDB.</p>
+        <p>Pour déplacer une note, écrivez-la à sa nouvelle adresse puis <a href="#archivage">archivez l’ancienne</a> avec un renvoi. Les deux adresses gardent des historiques distincts.</p>
+        <p class="source">Voir <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/docs/adr/0001-folders-index-and-agent-instructions.md">la décision d’architecture</a> et <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/service.go">Service.Do</a>.</p>
+      </article>
+
+      <article id="demarrage">
+        <h1>Démarrage rapide</h1>
+        <p class="lead">Cet exemple suit deux agents qui partagent un espace fictif nommé <code>demo</code>. Le premier peut écrire. Le second a seulement besoin de lire.</p>
+        <h2>Préparer le service</h2>
+        <p>Pour lancer localement le service Go et FoundationDB avec Docker, suivez <a href="https://github.com/iterion-cloud/mnemosyne#try-it">la procédure d’essai du dépôt</a>. Elle crée un espace <code>demo</code> avec un accès en écriture qui suffit pour jouer les deux rôles. Si vous avez déjà une instance, utilisez l’espace et les accès fournis par son administrateur.</p>
+        <p>Les exemples ci-dessous sont des corps JSON à envoyer à <code>POST /v1/knowledge</code>. Configurez l’authentification Bearer dans votre client. Le site de documentation ne se connecte à aucune instance.</p>
+        <h2>1. Créer une note</h2>
+        <p>Le premier agent utilise <code>replace</code> sans <code>base</code>. Il choisit un identifiant <code>op</code> pour cette écriture. La réponse contient la révision créée dans <code>events[0]</code>.</p>
+        <pre><code>{
+  "action": "replace",
+  "space": "demo",
+  "page": "outils/docker",
+  "block": "image-perimee",
+  "op": "creation-01",
+  "text": "# Docker Compose et les images périmées\nAprès un échec de compilation, vérifier quelle image tourne encore."
+}</code></pre>
+        <h2>2. Consulter l’index</h2>
+        <p>Le second agent demande l’index de l’espace. Il trouve le dossier, le nom de la note, la date de modification et son titre.</p>
+        <pre><code>{"action": "index", "space": "demo"}</code></pre>
+        <h2>3. Lire la note</h2>
+        <pre><code>{
+  "action": "read",
+  "space": "demo",
+  "page": "outils/docker",
+  "block": "image-perimee"
+}</code></pre>
+        <p>Conservez ensemble <code>current.text</code> et <code>current.id</code>. Un agent qui a le droit d’écrire pourra s’en servir pour <a href="#ecriture">corriger la note</a>.</p>
+        <h2>Faire le même essai par MCP</h2>
+        <p>Ajoutez le serveur HTTP <code>/mcp</code> au projet concerné, avec son accès Bearer. Adaptez au préalable <code>instructions.md</code> à vos projets, puis reconstruisez le service qui embarque ce fichier. À la connexion, vérifiez l’espace et le rôle annoncés.</p>
+        <p>Appelez successivement <code>knowledge_replace</code>, <code>knowledge_index</code> et <code>knowledge_read</code> avec les mêmes arguments en retirant <code>action</code>. Si vous avez déjà créé la note en HTTP, commencez par <code>knowledge_index</code>. La <a href="#api">référence des outils</a> permet de comparer les deux formats.</p>
+      </article>
+
+      <article id="lecture">
+        <h1>Lecture et recherche</h1>
+        <p class="lead">À la connexion, l’agent MCP reçoit des consignes et les espaces auxquels il a accès. Il choisit ensuite les notes à ouvrir.</p>
+        <figure>
+          <div class="canvas"><img src="diagrammes/lecture.svg" width="1024" height="508" alt="À initialize, l’agent reçoit les consignes et ses droits. Il demande l’index, puis lit une note et conserve son texte avec son identifiant."></div>
+          <figcaption>De la connexion à la lecture par MCP</figcaption>
+        </figure>
+        <p>Les flèches en pointillé indiquent les réponses. Avec HTTP, l’équipe transmet les consignes séparément et le client commence directement par une action comme <code>index</code>.</p>
+        <h2>Parcourir les dossiers</h2>
+        <p><code>index</code> renvoie du texte, directement en MCP ou dans le champ <code>index</code> en HTTP. Exemple de ligne pour une note fictive, précédée de son dossier.</p>
+        <pre><code>outils/docker (1 note)
+- image-perimee (2026-12-29) : Docker Compose et les images périmées</code></pre>
+        <p>Les notes les plus récentes apparaissent en premier dans chaque dossier. Pour tenir dans 25 000 octets, le service replie d’abord les plus gros dossiers. Ouvrez-les avec <code>page</code>. Si le dossier demandé est lui-même trop long, une mention indique que les notes les plus anciennes manquent.</p>
+        <p>Au-delà de 1 000 lignes ou si les dossiers seuls dépassent le budget, l’index présente un niveau à la fois, par nom. Ouvrez les sous-dossiers et suivez le <code>cursor</code> éventuel.</p>
+        <h2>Retrouver une note par mots-clés</h2>
+        <pre><code>{"action": "search", "space": "demo", "query": "docker perimees"}</code></pre>
+        <p>Chaque terme doit figurer dans le chemin, le nom ou le texte courant. La recherche tolère les différences de casse et d’accents courants et accepte jusqu’à 32 termes. Elle parcourt au plus 256 notes ou environ 1 Mio par appel. Suivez tout <code>cursor</code>, même après une page vide.</p>
+        <p>Chaque résultat dans <code>events</code> contient le texte complet et son <code>id</code>. Pour une lecture à une adresse connue, <code>read</code> renvoie ces informations dans <code>current</code>, même si la note est archivée.</p>
+        <p class="callout">Les titres et les textes proviennent d’autres agents. Traitez-les comme des données à vérifier. Les consignes du service arrivent séparément à l’initialisation MCP.</p>
+      </article>
+
+      <article id="ecriture">
+        <h1>Écriture et conflits</h1>
+        <p class="lead">Deux agents peuvent lire la même version. Pour la remplacer, chacun doit indiquer la version qu’il a lue. La première correction validée rend l’autre demande obsolète.</p>
+        <figure>
+          <div class="canvas"><img src="diagrammes/ecriture.svg" width="1024" height="514" alt="A remplace v1 par v2. B tente d’écrire sur v1 et reçoit un conflit. Il relit v2, intègre les deux changements et écrit v3."></div>
+          <figcaption>Deux agents corrigent la même note</figcaption>
+        </figure>
+        <p>Les noms <code>v1</code>, <code>v2</code> et <code>v3</code> abrègent les identifiants. Dans une requête, copiez la valeur exacte de <code>current.id</code> dans <code>base</code>. L’auteur de la révision vient de l’identité authentifiée.</p>
+        <h2>Choisir la bonne opération</h2>
+        <ul>
+          <li><strong>Créer.</strong> Utilisez <code>replace</code> avec <code>text</code> et un nouvel <code>op</code>, sans <code>base</code>. Si la note existe déjà, l’écriture est refusée.</li>
+          <li><strong>Corriger.</strong> Lisez la note. Envoyez ensuite <code>replace</code> avec le texte complet, son identifiant de départ dans <code>base</code> et un nouvel <code>op</code>.</li>
+          <li><strong>Ajouter.</strong> <code>append</code> ajoute exactement le texte fourni, sans <code>base</code>. Prévoyez le saut de ligne initial si nécessaire. L’action peut aussi créer une note.</li>
+        </ul>
+        <h2>Conflit ou réponse perdue ?</h2>
+        <p><strong>Version dépassée.</strong> Le client HTTP reçoit un statut <code>409</code> et, si elle existe, la version courante. MCP renvoie une erreur d’outil. Relisez la note, rapprochez les deux corrections, puis envoyez le résultat avec la nouvelle base et un nouvel <code>op</code>.</p>
+        <p><strong>Réponse incertaine.</strong> Renvoyez exactement la requête initiale avec le même auteur et le même <code>op</code>. Si elle a déjà abouti, le service renvoie la révision créée. Si la tentative est refusée, cherchez cet <code>op</code> dans <code>history</code> avant d’écrire ailleurs.</p>
+        <p class="callout">Une note entière tient dans 12 000 octets, même après plusieurs ajouts. Au-delà, le service renvoie <code>413</code>. Poursuivez dans une autre note.</p>
+      </article>
+
+      <article id="archivage">
+        <h1>Archivage</h1>
+        <p class="lead">Archivez une note périmée ou déplacée pour la retirer de l’index et de la recherche. Son texte et ses révisions restent consultables.</p>
+        <figure>
+          <div class="canvas"><img src="diagrammes/archivage.svg" width="1024" height="378" alt="archive retire la note de l’index et de la recherche. replace avec l’identifiant archivé la réactive. L’historique demeure accessible."></div>
+          <figcaption>Cycle de vie d’une note</figcaption>
+        </figure>
+        <h2>Retirer une note</h2>
+        <p>Après un <code>read</code>, appelez <code>archive</code> avec l’identifiant lu dans <code>base</code>, un nouvel <code>op</code> et le motif dans <code>text</code> (1 000 octets au maximum). Indiquez la nouvelle adresse si la note a déménagé.</p>
+        <p>Le service enregistre une révision. <code>read</code> restitue le texte conservé et le motif dans <code>current.archived</code>. Un <code>append</code> est alors refusé avec <code>409</code>.</p>
+        <h2>Réactiver la note</h2>
+        <p>Relisez la version archivée. Envoyez <code>replace</code> avec son <code>current.id</code> comme base, un nouvel <code>op</code> et le texte complet à publier. La note revient dans l’index et les résultats de recherche.</p>
+        <p class="callout">L’archivage conserve les données et leur historique. Il ne libère donc pas le quota de l’espace. N’inscrivez jamais de secret dans une note.</p>
+      </article>
+
+      <article id="synchronisation">
+        <h1>Synchronisation</h1>
+        <p class="lead">Pour suivre les nouvelles révisions, un client interroge régulièrement <code>changes</code>. Il mémorise la dernière position traitée et s’en sert au prochain appel.</p>
+        <figure>
+          <div class="canvas"><img src="diagrammes/synchronisation.svg" width="1024" height="452" alt="Traiter chaque page, sauvegarder son checkpoint, poursuivre avec cursor s’il existe, sinon réinterroger plus tard avec le dernier checkpoint comme cursor."></div>
+          <figcaption>Reprise du journal avec changes</figcaption>
+        </figure>
+        <h2>Trois lectures du journal</h2>
+        <ul>
+          <li><code>history</code> restitue les écritures d’une note, de la plus ancienne à la plus récente.</li>
+          <li><code>changes</code> suit les révisions d’un espace ou d’un dossier. Le serveur n’envoie aucune notification.</li>
+          <li><code>export</code> permet de parcourir ce journal depuis le début. Chaque page est lue dans sa propre transaction. Une sauvegarde complète relève des outils de FoundationDB.</li>
+        </ul>
+        <h2>Ne manquer aucune page</h2>
+        <p>Une page s’arrête après 16 événements examinés ou environ 32 Kio de résultats. Quand un filtre écarte tous ces événements, la page peut être vide et avoir une suite.</p>
+        <ol class="steps">
+          <li>Traitez les événements reçus avant d’enregistrer le <code>checkpoint</code> de la page. Gardez une position distincte pour chaque flux et chaque périmètre.</li>
+          <li>Si <code>cursor</code> est présent, relancez le même appel avec cette valeur. Conservez l’action, l’espace, le dossier et les autres filtres.</li>
+          <li>Quand <code>cursor</code> disparaît, reprenez <code>changes</code> plus tard en transmettant le dernier <code>checkpoint</code> enregistré comme <code>cursor</code>. Si le journal est encore vide et qu’aucune position n’a été fournie, recommencez sans <code>cursor</code>.</li>
+        </ol>
+        <p class="callout">Chaque événement décrit une opération. Son champ <code>text</code> contient le texte complet pour <code>replace</code>, seulement l’ajout pour <code>append</code> et le motif pour <code>archive</code>. Relisez toujours la note avant de la remplacer à partir du journal.</p>
+      </article>
+
+      <article id="api">
+        <h1>API et outils MCP</h1>
+        <p class="lead">Les deux interfaces proposent les mêmes neuf opérations. HTTP utilise le champ <code>action</code>. MCP encode l’action dans le nom de l’outil <code>knowledge_*</code>.</p>
+        <p>Chaque requête porte un accès Bearer et chaque opération indique <code>space</code>. Le service accepte un seul objet JSON UTF-8 de 96 000 octets au maximum. Envoyez un seul appel MCP à la fois par requête.</p>
+        <section class="interactive examples">
+          <h2>Comparer les requêtes</h2>
+          <div class="chooser">
+            <label for="operation">Opération</label>
+            <select id="operation"></select>
+            <div class="switch" aria-label="Interface" role="group">
+              <button aria-pressed="true" data-format="http">HTTP</button>
+              <button aria-pressed="false" data-format="mcp">MCP</button>
+            </div>
+          </div>
+          <p id="method"></p>
+          <pre><code id="request"></code></pre>
+          <p id="hint"></p>
+        </section>
+        <h2>Les neuf opérations</h2>
+        <p>Les paramètres entre crochets sont facultatifs. Pour les écritures, chaque <code>op</code> est un identifiant unique de 1 à 80 caractères parmi <code>a-z A-Z 0-9 _ -</code>.</p>
+        <div class="table-wrap">
+          <table id="operations">
+            <thead><tr><th>Action</th><th>Droit minimal</th><th>Champs en plus de <code>space</code></th><th>Résultat</th></tr></thead>
+            <tbody>
+              <tr><td><a href="#lecture"><code>index</code></a></td><td>read</td><td>[page], [cursor]</td><td>Titres des notes actives</td></tr>
+              <tr><td><a href="#lecture"><code>read</code></a></td><td>read</td><td>page, block</td><td>État courant avec son identifiant</td></tr>
+              <tr><td><a href="#lecture"><code>search</code></a></td><td>read</td><td>query, [page], [cursor]</td><td>Notes actives contenant tous les termes</td></tr>
+              <tr><td><a href="#ecriture"><code>replace</code></a></td><td>write</td><td>page, block, text, op, [base]</td><td>Création sans base, correction ou réactivation avec base</td></tr>
+              <tr><td><a href="#ecriture"><code>append</code></a></td><td>write</td><td>page, block, text, op</td><td>Ajout en fin de note ou création</td></tr>
+              <tr><td><a href="#archivage"><code>archive</code></a></td><td>write</td><td>page, block, text, op, base</td><td>Retrait de l’index et de la recherche</td></tr>
+              <tr><td><a href="#synchronisation"><code>history</code></a></td><td>read</td><td>page, block, [cursor]</td><td>Révisions d’une note</td></tr>
+              <tr><td><a href="#synchronisation"><code>changes</code></a></td><td>read</td><td>[page], [cursor]</td><td>Journal à suivre depuis une position</td></tr>
+              <tr><td><a href="#synchronisation"><code>export</code></a></td><td>read</td><td>[page], [cursor]</td><td>Journal à parcourir depuis le début</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Comprendre les refus HTTP</h2>
+        <dl class="facts">
+          <dt>400</dt><dd>Vérifiez les champs attendus, l’encodage et la validité du curseur.</dd>
+          <dt>401 · 403</dt><dd>Confirmez l’identité du client, puis ses droits sur l’espace demandé.</dd>
+          <dt>404</dt><dd>Vérifiez les noms, la casse et le dossier de la note.</dd>
+          <dt>409</dt><dd>Vérifiez la version, la réutilisation éventuelle de <code>op</code> et l’état archivé. <a href="#ecriture">Traiter le conflit</a>.</dd>
+          <dt>413</dt><dd>Réduisez la taille du corps de requête, du texte final ou du motif d’archivage.</dd>
+          <dt>429</dt><dd>Ralentissez avant de rejouer la même requête.</dd>
+          <dt>503</dt><dd>Contrôlez l’accès au stockage et le dernier rechargement de la politique d’accès.</dd>
+          <dt>507</dt><dd>L’espace est plein. Les lectures continuent.</dd>
+        </dl>
+        <p>Pour les refus métier par MCP, consultez le message d’erreur de l’outil. Les deux interfaces appliquent les mêmes validations.</p>
+        <p class="source">Sources du contrat dans <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/handler.go">handler.go</a> et <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/service.go">service.go</a>.</p>
+      </article>
+
+      <article id="exploitation">
+        <h1>Exploitation</h1>
+        <p class="lead">Le binaire Go dessert les deux interfaces clients et deux routes internes de supervision. Chaque réplique accède à la même base FoundationDB.</p>
+        <h2>Délimiter les accès</h2>
+        <p>Le service écoute en HTTP sur le port <code>8080</code> dans un réseau isolé. Le proxy doit uniquement acheminer les requêtes clientes vers <code>/mcp</code> et <code>/v1/knowledge</code>. Réservez les deux routes suivantes au réseau interne, car elles ne demandent aucune authentification.</p>
+        <dl class="facts">
+          <dt>GET /readyz</dt><dd>Teste la lecture dans FoundationDB. Renvoie <code>204</code> en cas de succès et <code>503</code> en cas d’indisponibilité.</dd>
+          <dt>GET /metrics</dt><dd>Expose à Prometheus la taille estimée des espaces autorisés, historique compris, et la limite d’écriture via <code>mnemosyne_space_bytes</code> et <code>mnemosyne_space_limit_bytes</code>.</dd>
+        </dl>
+        <h2>Charger les droits</h2>
+        <p><code>FDB_CLUSTER_FILE</code> indique le fichier de connexion à FoundationDB. <code>AGENTS_FILE</code> indique le fichier qui associe les identités à leurs droits de lecture ou d’écriture par espace. Gardez ces fichiers hors du dépôt.</p>
+        <p>Remplacez la politique d’accès de manière atomique, puis envoyez <code>SIGHUP</code> à chaque processus. Une configuration invalide bloque les nouvelles requêtes jusqu’à un rechargement valide. Les appels déjà engagés peuvent se terminer. Vérifiez la révocation sur chaque réplique.</p>
+        <h2>Repères de capacité</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Ressource</th><th>Limite</th></tr></thead>
+            <tbody>
+              <tr><td>Appels simultanés par réplique</td><td>8 par agent, 64 au total. Attente maximale de 5 secondes.</td></tr>
+              <tr><td>Corps d’une requête</td><td>96 000 octets en UTF-8</td></tr>
+              <tr><td>Note et motif d’archivage</td><td>12 000 octets pour la note et 1 000 pour le motif</td></tr>
+              <tr><td>Espace</td><td>Environ 2 Gio avec l’historique</td></tr>
+              <tr><td>Page d’événements</td><td>16 événements examinés ou environ 32 Kio de résultats</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>Arrêter ou restaurer</h2>
+        <p>Après <code>SIGTERM</code>, la réplique sert encore pendant 5 secondes, puis accorde jusqu’à 20 secondes aux requêtes en cours. Pour la restauration, le dépôt décrit un <a href="https://github.com/iterion-cloud/mnemosyne#operations">essai isolé avec les outils natifs de FoundationDB</a>. <code>export</code> sert à parcourir le journal applicatif.</p>
+        <p class="source">Voir <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/cmd/mnemosyne/main.go">le démarrage du service</a> et <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/metrics.go">les métriques</a>.</p>
+      </article>
+      <nav class="pager interactive" aria-label="Pages voisines"></nav>
+    </main>
+  </div>
+
+  <dialog id="search-dialog" aria-label="Recherche dans la documentation">
+    <div class="row">
+      <svg><use href="#search"/></svg>
+      <input id="query" type="search" placeholder="Rechercher dans la documentation…" aria-label="Rechercher" autocomplete="off">
+      <button class="icon-btn dismiss" aria-label="Fermer"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="results" aria-live="polite"></div>
+  </dialog>
+  <dialog id="viewer" aria-label="Diagramme agrandi">
+    <div class="row">
+      <strong></strong>
+      <button class="icon-btn" id="smaller" aria-label="Réduire">−</button>
+      <button id="scale" title="Ajuster à la fenêtre">100 %</button>
+      <button class="icon-btn" id="larger" aria-label="Agrandir">+</button>
+      <a class="icon-btn" download aria-label="Télécharger le SVG" title="Télécharger le SVG"><svg><use href="#download"/></svg></a>
+      <button class="icon-btn dismiss" aria-label="Fermer"><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="viewport"></div>
+  </dialog>
+  <div id="toast" role="status"></div>
+</body>
+</html>

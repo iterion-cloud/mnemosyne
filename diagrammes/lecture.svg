@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 508" role="img" aria-labelledby="titre description">
+  <title id="titre">Lecture par MCP</title>
+  <desc id="description">De haut en bas, le client reçoit ses droits, demande les titres puis lit une note et conserve son texte avec son identifiant.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; font-size: 18px; text-anchor: middle; fill: #182b44 }
+      .bold { font-size: 20px; font-weight: bold; letter-spacing: -.3px }
+      .code { font: bold 16px Consolas, monospace }
+      .muted { font-size: 16px; fill: #52657e }
+      .sheet { fill: #fbfcfe } .dot { fill: #dce3ec }
+      .blue { color: #2a62bb; fill: #e8f1ff; stroke: #87aae9 }
+      .green { color: #02796f; fill: #def9f3; stroke: #53c4b0 }
+      .purple { color: #6a49bf; fill: #f0ebff; stroke: #b19cf0 }
+      .red { color: #ac3d29; fill: #ffede6; stroke: #e59b81 }
+      .ink { fill: currentColor; stroke: none }
+      .line { fill: none; stroke: #586e86; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #586e86 } .guide { stroke: #97a8bd; stroke-width: 1.5; stroke-dasharray: 6 6 }
+      @media (prefers-color-scheme: dark) {
+        .sheet { fill: #131f2e } .dot { fill: #2b3b50 }
+        text { fill: #f0f7ff } .muted { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+        .blue { color:#bcd8ff; fill:#1b3659 } .green { color:#77edda; fill:#123e40 }
+        .purple { color:#deceff; fill:#352a56 } .red { color:#ffb59f; fill:#502a25 }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+  </defs>
+  <rect width="100%" height="100%" class="sheet"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+  <g class="blue">
+    <rect x="30" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="138" y="61" class="bold ink">Agent MCP</text>
+  </g>
+  <path d="M138 82 V478" class="guide"/>
+  <g class="green">
+    <rect x="404" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="512" y="61" class="bold ink">Mnémosyne</text>
+  </g>
+  <path d="M512 82 V478" class="guide"/>
+  <g class="purple">
+    <rect x="778" y="28" width="216" height="54" rx="12" stroke-width="1.5"/>
+  <text x="886" y="61" class="bold ink">FoundationDB</text>
+  </g>
+  <path d="M886 82 V478" class="guide"/>
+  <path class="line" d="M141 132h368"/>
+  <text x="325" y="120" class="code">initialize</text>
+  <path class="line" d="M509 173h-368" stroke-dasharray="6 4"/>
+  <text x="325" y="161" class="">Consignes, espaces et droits</text>
+  <path class="line" d="M141 226h368"/>
+  <text x="325" y="214" class="code">knowledge_index</text>
+  <path class="line" d="M515 254h368"/>
+  <text x="699" y="242" class="">Lire les lignes d’index</text>
+  <path class="line" d="M883 296h-368" stroke-dasharray="6 4"/>
+  <text x="699" y="284" class="">Titres et dates</text>
+  <path class="line" d="M509 323h-368" stroke-dasharray="6 4"/>
+  <text x="325" y="311" class="">Index par dossier</text>
+  <path class="line" d="M141 375h368"/>
+  <text x="325" y="363" class="code">knowledge_read</text>
+  <path class="line" d="M515 402h368"/>
+  <text x="699" y="390" class="">Lire la version courante</text>
+  <path class="line" d="M883 444h-368" stroke-dasharray="6 4"/>
+  <text x="699" y="432" class="">Note et métadonnées</text>
+  <path class="line" d="M509 470h-368" stroke-dasharray="6 4"/>
+  <text x="325" y="458" class="code">current.text + current.id</text>
+  <!-- Portrait -->
+  <view id="portrait" viewBox="1024 0 440 530"/>
+  <g transform="translate(1024 0)">
+    <rect width="440" height="530" class="sheet"/>
+    <rect width="440" height="530" fill="url(#grid)"/>
+    <g class="blue"><rect x="6" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="70" y="47" style="font-size:15px;font-weight:700" class="ink">Agent MCP</text>
+    </g>
+    <path d="M70 66V510" class="guide"/>
+    <g class="green"><rect x="156" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="220" y="47" style="font-size:15px;font-weight:700" class="ink">Mnémosyne</text>
+    </g>
+    <path d="M220 66V510" class="guide"/>
+    <g class="purple"><rect x="306" y="18" width="128" height="48" rx="10" stroke-width="1.5"/>
+    <text x="370" y="47" style="font-size:15px;font-weight:700" class="ink">FoundationDB</text>
+    </g>
+    <path d="M370 66V510" class="guide"/>
+    <text x="145" y="98" style="font-size:15px;font-weight:620">initialize</text>
+    <path class="line" d="M73 109h144"/>
+    <text x="145" y="167" style="font-size:15px;font-weight:620">espaces et droits</text>
+    <text x="145" y="149" style="font-size:15px;font-weight:620">Consignes,</text>
+    <path class="line" d="M217 178h-144" stroke-dasharray="6 4"/>
+    <text x="145" y="219" style="font-size:15px;font-weight:620">knowledge_index</text>
+    <path class="line" d="M73 230h144"/>
+    <text x="295" y="264" style="font-size:15px;font-weight:620">Lire les titres</text>
+    <path class="line" d="M223 275h144"/>
+    <text x="295" y="313" style="font-size:15px;font-weight:620">Titres et dates</text>
+    <path class="line" d="M367 324h-144" stroke-dasharray="6 4"/>
+    <text x="145" y="339" style="font-size:15px;font-weight:620">Index par dossier</text>
+    <path class="line" d="M217 350h-144" stroke-dasharray="6 4"/>
+    <text x="145" y="392" style="font-size:15px;font-weight:620">knowledge_read</text>
+    <path class="line" d="M73 403h144"/>
+    <text x="295" y="417" style="font-size:15px;font-weight:620">Lire la note</text>
+    <path class="line" d="M223 428h144"/>
+    <text x="295" y="461" style="font-size:15px;font-weight:620">Version courante</text>
+    <path class="line" d="M367 472h-144" stroke-dasharray="6 4"/>
+    <text x="145" y="488" style="font-size:15px;font-weight:620">Texte et id</text>
+    <path class="line" d="M217 499h-144" stroke-dasharray="6 4"/>
+  </g>
+</svg>

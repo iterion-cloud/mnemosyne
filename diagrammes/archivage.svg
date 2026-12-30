@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 378" role="img" aria-labelledby="titre description">
+  <title id="titre">Archivage et réactivation</title>
+  <desc id="description">Une note active sort de l’index et de la recherche quand une archive est écrite. Une nouvelle révision avec replace peut la réactiver. La lecture et l’historique restent accessibles.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, Arial, sans-serif; font-size: 18px; text-anchor: middle; fill: #182b44 }
+      .bold { font-size: 20px; font-weight: bold; letter-spacing: -.3px }
+      .code { font: bold 16px Consolas, monospace }
+      .muted { font-size: 16px; fill: #52657e }
+      .sheet { fill: #fbfcfe } .dot { fill: #dce3ec }
+      .blue { color: #2a62bb; fill: #e8f1ff; stroke: #87aae9 }
+      .green { color: #02796f; fill: #def9f3; stroke: #53c4b0 }
+      .purple { color: #6a49bf; fill: #f0ebff; stroke: #b19cf0 }
+      .red { color: #ac3d29; fill: #ffede6; stroke: #e59b81 }
+      .ink { fill: currentColor; stroke: none }
+      .line { fill: none; stroke: #586e86; stroke-width: 1.8; marker-end: url(#arrow) }
+      .tip { fill: #586e86 } .guide { stroke: #97a8bd; stroke-width: 1.5; stroke-dasharray: 6 6 }
+      @media (prefers-color-scheme: dark) {
+        .sheet { fill: #131f2e } .dot { fill: #2b3b50 }
+        text { fill: #f0f7ff } .muted { fill: #bccedf }
+        .line { stroke: #9db4ca } .tip { fill: #9db4ca }
+        .blue { color:#bcd8ff; fill:#1b3659 } .green { color:#77edda; fill:#123e40 }
+        .purple { color:#deceff; fill:#352a56 } .red { color:#ffb59f; fill:#502a25 }
+      }
+    </style>
+    <pattern id="grid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="8" cy="8" r="1" class="dot"/></pattern>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto-start-reverse"><path class="tip" d="M0 0 6 3 0 6Z"/></marker>
+  </defs>
+  <rect width="100%" height="100%" class="sheet"/>
+  <rect width="100%" height="100%" fill="url(#grid)"/>
+  <g class="green">
+    <rect x="44" y="111" width="282" height="104" rx="12" stroke-width="1.5"/>
+  <text x="185" y="157" class="bold ink">Note active</text>
+  <text x="185" y="184" class="ink">Indexée et recherchable</text>
+  </g>
+  <g class="purple">
+    <rect x="698" y="111" width="282" height="104" rx="12" stroke-width="1.5"/>
+  <text x="839" y="157" class="bold ink">Note archivée</text>
+  <text x="839" y="184" class="ink">Texte et motif conservés</text>
+  </g>
+  <path class="line" d="M338 130H686"/>
+  <text x="512" y="79" class="code">archive</text>
+  <text x="512" y="108" class="muted">base = id actif + motif dans text</text>
+  <path class="line" d="M686 198H338"/>
+  <text x="512" y="226" class="code">replace</text>
+  <text x="512" y="253" class="muted">base = id archivé + texte complet</text>
+  <g class="blue">
+    <rect x="74" y="298" width="876" height="42" rx="12" stroke-width="1.5"/>
+  <text x="512" y="325" class=" ink">Dans les deux états, read, history, changes et export restent disponibles.</text>
+  </g>
+  <!-- Portrait -->
+  <view id="portrait" viewBox="1024 0 440 448"/>
+  <g transform="translate(1024 0)">
+    <rect width="440" height="448" class="sheet"/>
+    <rect width="440" height="448" fill="url(#grid)"/>
+    <g class="green"><rect x="43" y="27" width="354" height="84" rx="10" stroke-width="1.5"/>
+    <text x="220" y="63" style="font-size:17px;font-weight:700" class="ink">Note active</text>
+    <text x="220" y="87" style="font-size:16px;font-weight:500" class="ink">Indexée et recherchable</text>
+    </g>
+    <g class="purple"><rect x="43" y="267" width="354" height="84" rx="10" stroke-width="1.5"/>
+    <text x="220" y="303" style="font-size:17px;font-weight:700" class="ink">Note archivée</text>
+    <text x="220" y="327" style="font-size:16px;font-weight:500" class="ink">Texte et motif conservés</text>
+    </g>
+    <path class="line" d="M113 119V254"/>
+    <path class="line" d="M327 254V119"/>
+    <rect x="25" y="161" width="176" height="56" class="sheet"/>
+    <text x="113" y="181" style="font-size:17px;font-weight:700">archive</text>
+    <text x="113" y="206" style="font-size:16px;font-weight:500">id actif + motif</text>
+    <rect x="239" y="161" width="176" height="56" class="sheet"/>
+    <text x="327" y="181" style="font-size:17px;font-weight:700">replace</text>
+    <text x="327" y="206" style="font-size:16px;font-weight:500">id archivé + texte</text>
+    <text x="220" y="391" style="font-size:17px;font-weight:500">Dans les deux états, la note et ses</text>
+    <text x="220" y="415" style="font-size:17px;font-weight:500">révisions restent consultables.</text>
+  </g>
+</svg>
