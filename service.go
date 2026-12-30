@@ -36,10 +36,7 @@ type Actor struct {
 	ID     string
 	Spaces map[string]string
 }
-type Service struct {
-	DB     Store
-	Agents map[[32]byte]Actor
-}
+type Service struct{ DB Store }
 type Input struct {
 	Action string `json:"action,omitempty" jsonschema:"set by the tool, leave empty"`
 	Space  string `json:"space" jsonschema:"space name, as listed in the server instructions"`
@@ -147,7 +144,25 @@ func pack(v any) []byte {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n"))
 }
 func spaceRoot(space string) string { return "kb2/" + space + "/" }
-func (s Service) Do(a Actor, in Input) (Result, error) {
+
+// Read both the credential and the grant in the transaction that uses them.
+// On every retry discard the previous result, including any private snapshot.
+func (s Service) Do(p principal, in Input) (Result, error) {
+	var out Result
+	now := time.Now().UTC()
+	err := s.DB.Update(func(tx Tx) error {
+		out = Result{}
+		a, err := authorize(tx, p, in.Space)
+		if err != nil {
+			return err
+		}
+		out, err = apply(tx, a, in, now)
+		return err
+	})
+	return out, err
+}
+
+func apply(tx Tx, a Actor, in Input, now time.Time) (Result, error) {
 	var out Result
 	role := a.Spaces[in.Space]
 	if !name.MatchString(a.ID) || !name.MatchString(in.Space) || (role != "read" && role != "write") {
@@ -175,11 +190,11 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		}
 		switch in.Action {
 		case "search":
-			return search(s.DB, root, in)
+			return search(tx, root, in)
 		case "index":
-			return index(s.DB, root, in)
+			return index(tx, root, in)
 		case "changes", "export":
-			return page(s.DB, root, in)
+			return page(tx, root, in)
 		}
 	case "read":
 		if in.Cursor != "" {
@@ -221,146 +236,137 @@ func (s Service) Do(a Actor, in Input) (Result, error) {
 		return out, badBlock
 	}
 	if in.Action == "history" {
-		return page(s.DB, root+"history/"+key, in)
+		return page(tx, root+"history/"+key, in)
 	}
-	now := time.Now().UTC()
-	err := s.DB.Update(func(tx Tx) error {
-		out = Result{}
-		head := root + "current/" + key
-		var state Snapshot
-		data, err := tx.Get(head)
-		if err != nil {
-			return err
+	head := root + "current/" + key
+	var state Snapshot
+	data, err := tx.Get(head)
+	if err != nil {
+		return out, err
+	}
+	if data != nil {
+		if err = json.Unmarshal(data, &state); err != nil {
+			return out, err
 		}
-		if data != nil {
-			if err = json.Unmarshal(data, &state); err != nil {
-				return err
-			}
+	}
+	if in.Action == "read" {
+		if data == nil {
+			return out, missing
 		}
-		if in.Action == "read" {
-			if data == nil {
-				return missing
-			}
-			out.Current = &state
-			return nil
+		out.Current = &state
+		return out, nil
+	}
+	op := root + "op/" + key + in.Op
+	old, err := tx.Get(op)
+	if err != nil {
+		return out, err
+	}
+	if old != nil {
+		var r Revision
+		if err = json.Unmarshal(old, &r); err != nil {
+			return out, err
 		}
-		op := root + "op/" + key + in.Op
-		old, err := tx.Get(op)
-		if err != nil {
-			return err
+		if r.Input != in || r.Author != a.ID {
+			return out, reused
 		}
-		if old != nil {
-			var r Revision
-			if err = json.Unmarshal(old, &r); err != nil {
-				return err
-			}
-			if r.Input != in || r.Author != a.ID {
-				return reused
-			}
-			out.Events = []Revision{r}
-			return nil
-		}
-		if data == nil && in.Action == "archive" {
-			return missing
-		}
-		if data == nil && in.Base != "" {
-			return unborn
-		}
-		if in.Action != "append" && state.ID != in.Base {
-			out.Current = &state
-			return stale
-		}
-		if in.Action == "append" && state.Archived != "" {
-			out.Current = &state
-			return archived
-		}
-		size, err := tx.Size(root)
-		if err != nil {
-			return err
-		}
-		if size > spaceLimit {
-			return full
-		}
-		r := Revision{Input: in, Author: a.ID, At: now, Parent: state.ID}
-		sum := sha256.Sum256(pack(r))
-		r.ID = hex.EncodeToString(sum[:])
-		state.ID, state.Author, state.At = r.ID, r.Author, r.At
-		// Each note writes its own index line, in the same transaction: the index is never
-		// late, and two notes never compete for it.
-		entry := root + "index/" + key
-		switch in.Action {
-		case "append":
-			state.Text += in.Text
-		case "replace":
-			state.Text, state.Archived = in.Text, ""
-		case "archive":
-			state.Archived = in.Text
-		}
-		// A block from before the limit can still be retired.
-		if in.Action != "archive" && len(state.Text) > blockLimit {
-			return large
-		}
-		if state.Archived != "" {
-			tx.Delete(entry)
-		} else {
-			tx.Put(entry, pack(line{title(state.Text), now}))
-		}
-		tx.Put(head, pack(state))
-		tx.Put(op, pack(r))
-		tx.Append(root+"events/", pack(r))
-		tx.Append(root+"history/"+key+"events/", pack(r))
 		out.Events = []Revision{r}
-		return nil
-	})
-	return out, err
+		return out, nil
+	}
+	if data == nil && in.Action == "archive" {
+		return out, missing
+	}
+	if data == nil && in.Base != "" {
+		return out, unborn
+	}
+	if in.Action != "append" && state.ID != in.Base {
+		out.Current = &state
+		return out, stale
+	}
+	if in.Action == "append" && state.Archived != "" {
+		out.Current = &state
+		return out, archived
+	}
+	size, err := tx.Size(root)
+	if err != nil {
+		return out, err
+	}
+	if size > spaceLimit {
+		return out, full
+	}
+	r := Revision{Input: in, Author: a.ID, At: now, Parent: state.ID}
+	sum := sha256.Sum256(pack(r))
+	r.ID = hex.EncodeToString(sum[:])
+	state.ID, state.Author, state.At = r.ID, r.Author, r.At
+	// Each note writes its own index line, in the same transaction: the index is never
+	// late, and two notes never compete for it.
+	entry := root + "index/" + key
+	switch in.Action {
+	case "append":
+		state.Text += in.Text
+	case "replace":
+		state.Text, state.Archived = in.Text, ""
+	case "archive":
+		state.Archived = in.Text
+	}
+	// A block from before the limit can still be retired.
+	if in.Action != "archive" && len(state.Text) > blockLimit {
+		return out, large
+	}
+	if state.Archived != "" {
+		tx.Delete(entry)
+	} else {
+		tx.Put(entry, pack(line{title(state.Text), now}))
+	}
+	tx.Put(head, pack(state))
+	tx.Put(op, pack(r))
+	tx.Append(root+"events/", pack(r))
+	tx.Append(root+"history/"+key+"events/", pack(r))
+	out.Events = []Revision{r}
+	return out, nil
 }
 
 // The events of a space, of a folder or of a note. Advance even across a page with no hits.
-func page(db Store, root string, in Input) (Result, error) {
+func page(tx Tx, root string, in Input) (Result, error) {
 	var out Result
-	err := db.Update(func(tx Tx) error {
-		out = Result{}
-		prefix := root + "events/"
-		// The position of an event is its versionstamp. One of another action would lead past the
-		// end of the stream, and answer "nothing new" for ever.
-		after, err := hex.DecodeString(in.Cursor)
-		if err != nil || (len(after) != 0 && len(after) != 10) {
-			return badCursor
+	prefix := root + "events/"
+	// The position of an event is its versionstamp. One of another action would lead past the
+	// end of the stream, and answer "nothing new" for ever.
+	after, err := hex.DecodeString(in.Cursor)
+	if err != nil || (len(after) != 0 && len(after) != 10) {
+		return out, badCursor
+	}
+	// The cursor is exclusive. A versionstamp may start with 0xff.
+	_, end := subtree(prefix, "")
+	rows, err := tx.Range(prefix+string(after)+"\x00", end, 17)
+	if err != nil {
+		return out, err
+	}
+	more, size := len(rows) > 16, 0
+	if more {
+		rows = rows[:16]
+	}
+	out.Checkpoint = in.Cursor
+	for i, row := range rows {
+		out.Checkpoint = hex.EncodeToString([]byte(strings.TrimPrefix(row.Key, prefix)))
+		var r Revision
+		if err = json.Unmarshal(row.Value, &r); err != nil {
+			return out, err
 		}
-		// The cursor is exclusive. A versionstamp may start with 0xff.
-		_, end := subtree(prefix, "")
-		rows, err := tx.Range(prefix+string(after)+"\x00", end, 17)
-		if err != nil {
-			return err
+		if !within(r.Page, in.Page) {
+			continue
 		}
-		more, size := len(rows) > 16, 0
-		if more {
-			rows = rows[:16]
+		out.Events = append(out.Events, r)
+		if size += len(pack(r)); size >= pageLimit {
+			more = more || i+1 < len(rows)
+			break
 		}
-		out.Checkpoint = in.Cursor
-		for i, row := range rows {
-			out.Checkpoint = hex.EncodeToString([]byte(strings.TrimPrefix(row.Key, prefix)))
-			var r Revision
-			if err = json.Unmarshal(row.Value, &r); err != nil {
-				return err
-			}
-			if !within(r.Page, in.Page) {
-				continue
-			}
-			out.Events = append(out.Events, r)
-			if size += len(pack(r)); size >= pageLimit {
-				more = more || i+1 < len(rows)
-				break
-			}
-		}
-		if more {
-			out.Cursor = out.Checkpoint
-		}
-		return nil
-	})
-	return out, err
+	}
+	if more {
+		out.Cursor = out.Checkpoint
+	}
+	return out, nil
 }
-func (s Service) serveKnowledge(w http.ResponseWriter, _ *http.Request, a Actor, body []byte) {
+func (s Service) serveKnowledge(w http.ResponseWriter, _ *http.Request, a principal, body []byte) {
 	var in Input
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()

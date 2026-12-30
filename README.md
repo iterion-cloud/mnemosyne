@@ -21,32 +21,42 @@ It is one Go service in front of [FoundationDB](https://www.foundationdb.org/). 
 You need Docker, `curl` and `openssl` (on macOS, `shasum -a 256` replaces `sha256sum`). Everything stays on your machine, and the credential is for this trial only.
 
 ```sh
-mkdir -p .local && docker network create mnemosyne
+set -eu
+umask 077
+mkdir -p .local
+docker network create mnemosyne
 docker run -d --name mnemosyne-db --network mnemosyne foundationdb/foundationdb:7.3.63
-sleep 5 && docker exec mnemosyne-db fdbcli --timeout 30 --exec 'configure new single ssd'
+sleep 5
+docker exec mnemosyne-db fdbcli --timeout 30 --exec 'configure new single ssd'
 docker exec mnemosyne-db cat /var/fdb/fdb.cluster > .local/fdb.cluster
-
 openssl rand -hex 32 | tr -d '\n' > .local/token
-printf '[{"ID":"me","Digest":"%s","Spaces":{"demo":"write"}}]' "$(sha256sum < .local/token | cut -d' ' -f1)" > .local/agents.json
-
 docker build -t mnemosyne .
-docker run -d --name mnemosyne --network mnemosyne -p 127.0.0.1:8080:8080 -v "$PWD/.local:/config:ro" \
-  -e AGENTS_FILE=/config/agents.json -e FDB_CLUSTER_FILE=/config/fdb.cluster mnemosyne
+
+# Mount only the cluster file. The raw token stays on the client.
+run_mnemosyne() {
+  docker run --user "$(id -u):$(id -g)" --network mnemosyne \
+    -v "$PWD/.local/fdb.cluster:/config/fdb.cluster:ro" \
+    -e FDB_CLUSTER_FILE=/config/fdb.cluster "$@"
+}
+run_mnemosyne --rm mnemosyne init
+sha256sum < .local/token | cut -d' ' -f1 | run_mnemosyne --rm -i mnemosyne agent add me --digest-file -
+run_mnemosyne --rm mnemosyne grant me demo write
+run_mnemosyne -d --name mnemosyne -p 127.0.0.1:8080:8080 mnemosyne
 ```
 
 Write a first note, then read the index:
 
 ```sh
-ask() { curl -sS -H "Authorization: Bearer $(cat .local/token)" http://127.0.0.1:8080/v1/knowledge -d "$1"; echo; }
+ask() {
+  printf 'Authorization: Bearer %s\n' "$(cat .local/token)" |
+    curl -sS -H @- http://127.0.0.1:8080/v1/knowledge -d "$1"
+  echo
+}
 ask '{"action":"replace","space":"demo","page":"tools/docker","block":"stale-image","op":"first","text":"# Docker Compose: a failed build leaves the old image running"}'
 ask '{"action":"index","space":"demo"}'
 ```
 
-To connect Claude Code, from the root of a project:
-
-```sh
-claude mcp add --transport http mnemosyne http://127.0.0.1:8080/mcp --header "Authorization: Bearer $(cat .local/token)"
-```
+To connect an MCP client, register `http://127.0.0.1:8080/mcp` for this project and supply the token from `.local/token` through the client's secret manager. Check the advertised spaces and call `knowledge_index` on `demo`.
 
 Before real agents use it, put your own projects in `instructions.md`: the text in this repository names those of the teams that run it, and tells an agent working elsewhere to stay away.
 
@@ -104,13 +114,46 @@ Each write updates the line of its note in the same transaction. A note written 
 
 ## Operations
 
-The container listens on port 8080 without TLS. Use an isolated network only. `GET /readyz` checks database access. `GET /metrics` gives Prometheus the size of every space the policy opens, `mnemosyne_space_bytes{space}`, and the size above which writes are refused, `mnemosyne_space_limit_bytes`. Neither takes a credential: a proxy must route `/mcp` and `/v1/knowledge` only. Set `FDB_CLUSTER_FILE` and `AGENTS_FILE` to readable file paths. The latter is a JSON array with a unique `ID`, a unique `Digest` (hex SHA-256 of a high-entropy bearer credential), and `Spaces` mapping space names to `read` or `write`. Do not log credentials or commit policies.
+See the [access registry design](docs/adr/0002-access-registry.md). Run the server with no arguments. Set `FDB_CLUSTER_FILE` for both the server and CLI. The container listens on port 8080 without TLS. Use an isolated network and route only `/mcp` and `/v1/knowledge` through the proxy. The internal endpoints require no credential. `GET /readyz` checks the database and registry version (204 when ready, 503 otherwise). `GET /metrics` reports the estimated size of each space with a grant and the write limit as `mnemosyne_space_bytes{space}` and `mnemosyne_space_limit_bytes`.
 
-Replace policy files atomically, then signal each process with SIGHUP. Invalid reloads refuse traffic until a valid reload. Requests already underway may finish. On SIGTERM a replica serves for 5 more seconds, then finishes open requests for up to 20 seconds. Verify each replica separately before considering a revocation effective.
+### Migrate existing agents once
 
-`recovery.sh` backs up a database aged by 90 days, restores it into an empty one with the native tools, and checks that history, replay and new changes survive.
+1. Freeze policy changes across all replicas. Keep the current protected `agents.json` available to a trusted operator. It must match the policy in use. Keep the database and credentials out of logs and Git.
+2. Before replacing the old servers, run the **new** binary below with access to the same FoundationDB cluster. Skip `init` on an existing installation. The CLI accepts `-` for standard input.
 
-The local Compose fixture has no published ports. With the isolated `mnemosyne-pilot-641a` FoundationDB fixture already configured and running, build `tests app`, run `tests` with `--no-deps`, then run `bash smoke.sh` from this directory. The network test creates disposable identities and writes synthetic data to `demo`. Never point it at a shared deployment.
+   ```sh
+   mnemosyne migrate --agents-file /policy/agents.json
+   ```
+
+3. Deploy the new server once. Check each replica's readiness, MCP instructions, allowed read and denied write with existing clients. Retire the old replicas and file-based automation before changing grants. Remove the obsolete policy mount and `AGENTS_FILE`. Startup never imports or falls back to a file.
+4. Resume access changes through the CLI. After a change, rolling back to a file-based release can restore obsolete access. Keep traffic isolated until the old policy has been reconciled, or fix forward.
+
+The legacy JSON array must have unique agent IDs and unique hexadecimal SHA-256 digests, with at least one valid `read` or `write` space per agent. The import validates the whole file (up to 4 MiB) and commits the registry in one transaction. If the transaction is too large it fails as a unit. The original tokens, IDs, authors, notes, history and operation ledger remain valid. Repeating the identical file is a no-op even after a revocation. A different file or a registry previously created with `init` causes a refusal.
+
+### Administer access
+
+Use `mnemosyne init` only for a new registry. The CLI connects directly to FoundationDB. Restrict its network, execution and database access to trusted administrators. There are no administrative HTTP routes or MCP tools. Set the optional `MNEMOSYNE_OPERATOR` to a non-secret operator ID for audit attribution. This label is self-reported. The registry records changes and their time in the same transaction, without credentials.
+
+The agent keeps a high-entropy token and gives the administrator only its SHA-256 digest (64 hexadecimal digits, optionally followed by a newline). Protect the digest file. IDs and spaces use 1–80 letters from a–z or A–Z, digits, underscores or hyphens.
+
+```sh
+mnemosyne agent add alice --digest-file /private/alice.digest
+mnemosyne grant alice demo write
+mnemosyne grant alice demo read
+mnemosyne agent rotate alice --digest-file /private/replacement.digest
+mnemosyne revoke alice demo
+mnemosyne agent disable alice
+```
+
+Each line is a separate operation. A new agent starts with no grants. `write` includes reading. `grant` sets the role on one space, and `revoke` removes it. An active agent with no grants still authenticates (HTTP 403 on a space). Rotation preserves authorship and grants. **Disable permanently retires the ID and token** (HTTP 401). If membership cleanup fails, repeat disable to finish. Retired credentials cannot be reassigned. Repeat an identical command to retry an unchanged state.
+
+Every replica checks the credential and the requested grant in the note transaction, including on retries. New requests see committed changes without a signal or restart. A read already in progress may finish. Reconnect MCP clients to refresh the displayed guide. On SIGTERM a replica serves for 5 more seconds, then finishes open requests for up to 20 seconds.
+
+### Recovery and tests
+
+Native backups include the access registry. Restore in isolation, then reapply any subsequent rotations, disables and revocations from a separate protected change record before reopening traffic. If that record is incomplete, keep the restored database isolated until all access has been reconciled. The in-database audit goes back to the snapshot too. Application `export` contains only note events. `bash recovery.sh` exercises native restore of a database aged by 90 days, including credential continuity, a disabled agent, history, replay and new changes.
+
+The local Compose fixture has no published ports. With the isolated `mnemosyne-pilot-641a` FoundationDB fixture already configured and running, build `tests app`, run `tests` with `--no-deps`, then run `bash smoke.sh` from this directory. The network test creates disposable identities, writes to a unique synthetic space and checks changes on two live replicas. Never point it at a shared deployment.
 
 ## Contributing and security
 

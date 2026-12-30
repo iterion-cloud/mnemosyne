@@ -88,7 +88,7 @@ var noteAt = regexp.MustCompile(`^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_-]+/$`)
 
 // Search reads the notes, not the events: each note once, whatever its history. A hit
 // carries the whole current text with its revision ID, a safe base for a replace.
-func search(db Store, root string, in Input) (Result, error) {
+func search(tx Tx, root string, in Input) (Result, error) {
 	var out Result
 	words := wordsOf(in.Query)
 	prefix := root + "current/"
@@ -107,41 +107,37 @@ func search(db Store, root string, in Input) (Result, error) {
 		}
 		begin = next
 	}
-	err = db.Update(func(tx Tx) error {
-		out = Result{}
-		from, size, weight := begin, 0, 0
-		for read := 0; read < searchReads && size < pageLimit && weight < searchBytes; {
-			rows, err := tx.Range(from, end, 16)
-			if err != nil || len(rows) == 0 {
-				return err
-			}
-			for _, row := range rows {
-				if size >= pageLimit || weight >= searchBytes {
-					break
-				}
-				read++
-				weight += len(row.Value)
-				from = row.Key + "\x00"
-				var note Snapshot
-				if err = json.Unmarshal(row.Value, &note); err != nil {
-					return err
-				}
-				page, block := noteName(row.Key[len(prefix):])
-				text := fold(page + "/" + block + "\n" + note.Text)
-				if note.Archived != "" || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
-					continue
-				}
-				hit := Revision{Input: Input{Space: in.Space, Page: page, Block: block, Text: note.Text}, Author: note.Author, At: note.At, ID: note.ID}
-				out.Events = append(out.Events, hit)
-				size += len(pack(hit))
-			}
+	from, size, weight := begin, 0, 0
+	for read := 0; read < searchReads && size < pageLimit && weight < searchBytes; {
+		rows, err := tx.Range(from, end, 16)
+		if err != nil || len(rows) == 0 {
+			return out, err
 		}
-		rest, err := tx.Range(from, end, 1)
-		if len(rest) > 0 {
-			out.Cursor = hex.EncodeToString([]byte(strings.TrimSuffix(from[len(prefix):], "\x00")))
+		for _, row := range rows {
+			if size >= pageLimit || weight >= searchBytes {
+				break
+			}
+			read++
+			weight += len(row.Value)
+			from = row.Key + "\x00"
+			var note Snapshot
+			if err = json.Unmarshal(row.Value, &note); err != nil {
+				return out, err
+			}
+			page, block := noteName(row.Key[len(prefix):])
+			text := fold(page + "/" + block + "\n" + note.Text)
+			if note.Archived != "" || slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
+				continue
+			}
+			hit := Revision{Input: Input{Space: in.Space, Page: page, Block: block, Text: note.Text}, Author: note.Author, At: note.At, ID: note.ID}
+			out.Events = append(out.Events, hit)
+			size += len(pack(hit))
 		}
-		return err
-	})
+	}
+	rest, err := tx.Range(from, end, 1)
+	if len(rest) > 0 {
+		out.Cursor = hex.EncodeToString([]byte(strings.TrimSuffix(from[len(prefix):], "\x00")))
+	}
 	return out, err
 }
 
@@ -239,7 +235,7 @@ func count(n int) string {
 // A position in the index of one level: after a folder, or after a note of the opened folder.
 var place = regexp.MustCompile(`^[a-zA-Z0-9_.-]+(0|/[a-zA-Z0-9_-]+/\x00)$`)
 
-func index(db Store, root string, in Input) (Result, error) {
+func index(tx Tx, root string, in Input) (Result, error) {
 	var out Result
 	where := in.Space
 	if in.Page != "" {
@@ -254,40 +250,36 @@ func index(db Store, root string, in Input) (Result, error) {
 			return out, badCursor
 		}
 	}
-	err := db.Update(func(tx Tx) error {
-		out = Result{}
-		if in.Cursor == "" {
-			rows, err := tx.Range(begin, end, indexRows+1)
+	if in.Cursor == "" {
+		rows, err := tx.Range(begin, end, indexRows+1)
+		if err != nil {
+			return out, err
+		}
+		if len(rows) == 0 {
+			out.Index = "Index de " + where + " : aucune note.\n"
+			if in.Page != "" {
+				out.Index = "Index de " + where + " : aucune note, ou dossier inconnu. Les majuscules comptent ; l'index sans page liste les dossiers.\n"
+			}
+			return out, nil
+		}
+		if len(rows) <= indexRows {
+			sections, total, err := group(prefix, rows)
 			if err != nil {
-				return err
+				return out, err
 			}
-			if len(rows) == 0 {
-				out.Index = "Index de " + where + " : aucune note.\n"
-				if in.Page != "" {
-					out.Index = "Index de " + where + " : aucune note, ou dossier inconnu. Les majuscules comptent ; l'index sans page liste les dossiers.\n"
-				}
-				return nil
-			}
-			if len(rows) <= indexRows {
-				sections, total, err := group(prefix, rows)
-				if err != nil {
-					return err
-				}
-				intro := fmt.Sprintf("Index de %s : %s. Une ligne de dossier donne page, le nom après le tiret donne block. Après « : », le titre écrit par son auteur.\n", where, count(total))
-				if body, ok := outline(sections, in.Page, indexLimit-len(intro)); ok {
-					out.Index = intro + body
-					return nil
-				}
+			intro := fmt.Sprintf("Index de %s : %s. Une ligne de dossier donne page, le nom après le tiret donne block. Après « : », le titre écrit par son auteur.\n", where, count(total))
+			if body, ok := outline(sections, in.Page, indexLimit-len(intro)); ok {
+				out.Index = intro + body
+				return out, nil
 			}
 		}
-		body, next, err := level(tx, prefix, in.Page, from, end)
-		out.Index = "Index de " + where + ", un seul niveau : ouvrez un dossier avec page, ou cherchez. Après « : », le titre écrit par son auteur.\n" + body
-		if next != "" {
-			out.Cursor = hex.EncodeToString([]byte(next[len(prefix):]))
-			out.Index += "… la suite de cet index : le même appel, avec cursor " + out.Cursor + "\n"
-		}
-		return err
-	})
+	}
+	body, next, err := level(tx, prefix, in.Page, from, end)
+	out.Index = "Index de " + where + ", un seul niveau : ouvrez un dossier avec page, ou cherchez. Après « : », le titre écrit par son auteur.\n" + body
+	if next != "" {
+		out.Cursor = hex.EncodeToString([]byte(next[len(prefix):]))
+		out.Index += "… la suite de cet index : le même appel, avec cursor " + out.Cursor + "\n"
+	}
 	return out, err
 }
 

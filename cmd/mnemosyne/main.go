@@ -2,29 +2,21 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"mnemosyne"
 	"net/http"
 	"os"
 	"os/signal"
-	"sync/atomic"
 	"syscall"
 	"time"
 )
 
-func load(db mnemosyne.Store) (http.Handler, error) {
-	file, err := os.Open(os.Getenv("AGENTS_FILE"))
-	if err != nil {
-		return nil, err
-	}
-	agents, err := mnemosyne.ParseAgents(file)
-	file.Close()
-	if err != nil {
-		return nil, err
-	}
-	return (mnemosyne.Service{DB: db, Agents: agents}).Handler(), nil
-}
 func main() {
+	if len(os.Args) == 2 && (os.Args[1] == "--help" || os.Args[1] == "help") {
+		fmt.Println(mnemosyne.AdminUsage)
+		return
+	}
 	path := os.Getenv("FDB_CLUSTER_FILE")
 	if path == "" {
 		log.Fatal("FDB_CLUSTER_FILE required")
@@ -33,34 +25,15 @@ func main() {
 	if err != nil {
 		log.Fatal("cannot initialize FoundationDB")
 	}
-	var handler atomic.Pointer[http.Handler]
-	initial, err := load(db)
-	if err != nil {
-		log.Fatal("invalid or missing agent policy")
+	if len(os.Args) > 1 {
+		if err := mnemosyne.RunAdmin(db, os.Args[1:], os.Stdin); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("OK")
+		return
 	}
-	handler.Store(&initial)
-	changes := make(chan os.Signal, 1)
-	signal.Notify(changes, syscall.SIGHUP)
-	go func() {
-		for range changes {
-			next, err := load(db)
-			if err != nil {
-				log.Print("agent policy reload failed; refusing traffic")
-				handler.Store(nil)
-				continue
-			}
-			handler.Store(&next)
-			log.Print("agent policy updated")
-		}
-	}()
-	dispatch := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		h := handler.Load()
-		if h == nil {
-			w.WriteHeader(503)
-			return
-		}
-		(*h).ServeHTTP(w, r)
-	})
+	// Never import a mounted file on startup. A stale copy must not resurrect access.
+	dispatch := mnemosyne.Service{DB: db}.Handler()
 	server := http.Server{Addr: ":8080", Handler: dispatch, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM)

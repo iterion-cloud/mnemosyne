@@ -1,8 +1,12 @@
 package mnemosyne
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"net"
+	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -28,7 +32,45 @@ func TestRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Service{DB: db}
-	a := Actor{"writer", map[string]string{"drill": "write"}}
+	// Both databases are disposable. Restore identity, author attribution and
+	// revocations together with the notes, without needing the original file.
+	signIn := func(token string) (principal, error) {
+		r := httptest.NewRequest("POST", "/mcp", nil)
+		r.Header.Set("Authorization", "Bearer "+token)
+		return s.authenticate(r)
+	}
+	if phase == "empty" {
+		if _, err := signIn("drill-writer"); err != registryUnavailable {
+			t.Fatal("fresh database unexpectedly initialized")
+		}
+		err := db.Update(func(tx Tx) error {
+			result, err := page(tx, spaceRoot("drill")+"history/"+noteKey("page", "block"), Input{})
+			if len(result.Events) > 0 {
+				t.Fatal("target not empty")
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if phase == "seed" {
+		policy := fmt.Sprintf(`[{"ID":"writer","Digest":"%x","Spaces":{"drill":"write"}},{"ID":"old","Digest":"%x","Spaces":{"drill":"read"}}]`, sha256.Sum256([]byte("drill-writer")), sha256.Sum256([]byte("drill-old")))
+		if err := RunAdmin(db, []string{"migrate", "--agents-file", "-"}, strings.NewReader(policy)); err != nil {
+			t.Fatal(err)
+		}
+		if err := RunAdmin(db, []string{"agent", "disable", "old"}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a, err := signIn("drill-writer")
+	if err != nil || a.ID != "writer" {
+		t.Fatal("lost original credential")
+	}
+	if _, err := signIn("drill-old"); err != unauthorized {
+		t.Fatal("revocation not preserved")
+	}
 	call := func(action, op, text, cursor string) Result {
 		in := Input{Space: "drill", Page: "page", Block: "block", Action: action, Op: op, Text: text, Cursor: cursor}
 		if action == "changes" {
@@ -42,11 +84,6 @@ func TestRecovery(t *testing.T) {
 	}
 	history := func() Result { return call("history", "", "", "") }
 	switch phase {
-	case "empty":
-		if len(history().Events) != 0 {
-			t.Fatal("target not empty")
-		}
-		return
 	case "seed":
 		call("append", "one", "knowledge", "")
 		call("append", "two", " base", "")

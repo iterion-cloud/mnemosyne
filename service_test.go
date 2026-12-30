@@ -51,11 +51,11 @@ func (m records) Range(begin, end string, n int) ([]Row, error) {
 	return rows, nil
 }
 func TestPilot(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{}}
+	policy := map[[32]byte]Actor{}
 	for _, role := range []string{"read", "write"} {
-		s.Agents[sha256.Sum256([]byte(role))] = Actor{role, map[string]string{"demo": role}}
+		policy[sha256.Sum256([]byte(role))] = Actor{role, map[string]string{"demo": role}}
 	}
-	h := s.Handler()
+	h := testService(t, &memory{data: records{}}, policy).Handler()
 	call := func(role string, in Input, status int) Result {
 		req := httptest.NewRequest("POST", "/v1/knowledge", bytes.NewReader(pack(in)))
 		req.Header.Set("Authorization", "Bearer "+role)
@@ -167,7 +167,7 @@ func (s *sizedStore) Update(fn func(Tx) error) error {
 }
 func TestSpaceLimit(t *testing.T) {
 	db := &sizedStore{&memory{data: records{}}, spaceLimit}
-	s := Service{DB: db, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, db, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	h := s.Handler()
 	call := func(action, op string, status int) string {
 		t.Helper()
@@ -210,10 +210,11 @@ func TestMetrics(t *testing.T) {
 	writer := Actor{"w", map[string]string{"notes": "write", "archive": "read"}}
 	agents := map[[32]byte]Actor{{1}: writer, {2}: {"r", map[string]string{"notes": "read"}}}
 	db := &memory{data: records{}}
+	testService(t, db, agents)
 	scrape := func(db Store, status int) string {
 		t.Helper()
 		w := httptest.NewRecorder()
-		Service{DB: db, Agents: agents}.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		Service{DB: db}.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 		if w.Code != status {
 			t.Fatalf("got %d want %d: %s", w.Code, status, w.Body)
 		}
@@ -223,7 +224,7 @@ func TestMetrics(t *testing.T) {
 		return w.Body.String()
 	}
 	write := func(db Store, space, op string) error {
-		_, err := Service{DB: db}.Do(Actor{"w", map[string]string{space: "write"}}, Input{Action: "append", Space: space, Page: "p", Block: "b", Op: op, Text: "text"})
+		_, err := Service{DB: db}.doAs(Actor{"w", map[string]string{space: "write"}}, Input{Action: "append", Space: space, Page: "p", Block: "b", Op: op, Text: "text"})
 		return err
 	}
 	for _, space := range []string{"notes", "closed"} {
@@ -271,7 +272,7 @@ func TestSearchThenReplace(t *testing.T) {
 	do := func(in Input) Result {
 		t.Helper()
 		in.Space = "demo"
-		r, err := s.Do(a, in)
+		r, err := s.doAs(a, in)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -290,7 +291,7 @@ func TestSearchThenReplace(t *testing.T) {
 	}
 }
 func TestMCPBatch(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	h := s.Handler()
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"knowledge_changes","arguments":{"space":"demo"}}}`
 	for body, status := range map[string]int{call: 200, "[" + call + "]": 400, " \n\t[" + call + "," + call + "]": 400, `"` + strings.Repeat("x", maxBody) + `"`: 413} {
@@ -309,7 +310,7 @@ func TestMCPBatch(t *testing.T) {
 // A subscription stays open as long as its client: eight sessions would take every slot of
 // their agent. The tool list never changes, so the server has nothing to stream.
 func TestNoHeldStream(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	h := s.Handler()
 	want := `{"toolsListChanged":true,"promptsListChanged":true,"resourcesListChanged":true,"resourceSubscriptions":["a"]}`
 	body := `{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen","params":{"notifications":` + want + `,"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"t","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`
@@ -334,7 +335,7 @@ func TestBlockLimit(t *testing.T) {
 	a := Actor{"w", map[string]string{"demo": "write"}}
 	s := Service{DB: &memory{data: records{}}}
 	do := func(action, base, op, text string) (Result, error) {
-		return s.Do(a, Input{Action: action, Space: "demo", Page: "p", Block: "b", Base: base, Op: op, Text: text})
+		return s.doAs(a, Input{Action: action, Space: "demo", Page: "p", Block: "b", Base: base, Op: op, Text: text})
 	}
 	half := strings.Repeat("\x01", blockLimit/2)
 	for _, op := range []string{"one", "two"} {
@@ -362,7 +363,7 @@ func TestBlockLimit(t *testing.T) {
 }
 
 func TestRawBody(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	h := s.Handler()
 	write := `{"action":"append","space":"demo","page":"p","block":"b","op":"o","text":"%s"}`
 	call := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"knowledge_append","arguments":{"space":"demo","page":"p","block":"b","op":"o","text":"%s"}}}`
@@ -394,7 +395,7 @@ func TestPageLimit(t *testing.T) {
 	s := Service{DB: &memory{data: records{}}}
 	const writes = 21 // the last page ends exactly on the limit
 	for i := range writes {
-		if _, err := s.Do(a, Input{Action: "append", Space: "demo", Page: "p", Block: fmt.Sprintf("%02d", i), Op: "o", Text: strings.Repeat("x", blockLimit)}); err != nil {
+		if _, err := s.doAs(a, Input{Action: "append", Space: "demo", Page: "p", Block: fmt.Sprintf("%02d", i), Op: "o", Text: strings.Repeat("x", blockLimit)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -404,7 +405,7 @@ func TestPageLimit(t *testing.T) {
 			in.Query = "x"
 		}
 		for n := 0; ; {
-			r, err := s.Do(a, in)
+			r, err := s.doAs(a, in)
 			if err != nil || len(r.Events) == 0 {
 				t.Fatalf("%s: %d events, %v", action, len(r.Events), err)
 			}
@@ -430,7 +431,7 @@ func TestPageLimit(t *testing.T) {
 
 // What an agent reads as text is what was written, on both endpoints; half an emoji is refused.
 func TestPlainText(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	h := s.Handler()
 	do := func(path, body string) (int, string) {
 		r := httptest.NewRequest("POST", "http://localhost"+path, strings.NewReader(body))
@@ -474,25 +475,30 @@ func TestPlainText(t *testing.T) {
 	}
 }
 
+// These tests read an immutable registry. Block note operations, not the
+// preceding DB authentication. No mock lock can be held while the gate is shut.
 type gated struct {
-	Store
+	records
 	open    chan struct{}
 	running atomic.Int64
 }
 
-func (g *gated) Update(fn func(Tx) error) error {
-	g.running.Add(1)
-	<-g.open
-	return g.Store.Update(fn)
+func (g *gated) Update(fn func(Tx) error) error { return fn(g) }
+func (g *gated) Range(begin, end string, n int) ([]Row, error) {
+	if strings.HasPrefix(begin, "kb2/") {
+		g.running.Add(1)
+		<-g.open
+	}
+	return g.records.Range(begin, end, n)
 }
 func TestAgentSlots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := &gated{Store: &memory{data: records{}}, open: make(chan struct{})}
-		s := Service{DB: db, Agents: map[[32]byte]Actor{}}
+		db := &gated{records: records{}, open: make(chan struct{})}
+		policy := map[[32]byte]Actor{}
 		for _, id := range []string{"looping", "other"} {
-			s.Agents[sha256.Sum256([]byte(id))] = Actor{id, map[string]string{"demo": "read"}}
+			policy[sha256.Sum256([]byte(id))] = Actor{id, map[string]string{"demo": "read"}}
 		}
-		h := s.Handler()
+		h := testService(t, db, policy).Handler()
 		call := func(ctx context.Context, id, path string) chan int {
 			body := `{"action":"changes","space":"demo"}`
 			if path == "/mcp" {
@@ -552,14 +558,14 @@ func TestAgentSlots(t *testing.T) {
 // Many agents at full speed must not exhaust the memory of the process together.
 func TestTotalSlots(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		db := &gated{Store: &memory{data: records{}}, open: make(chan struct{})}
-		s := Service{DB: db, Agents: map[[32]byte]Actor{}}
+		db := &gated{records: records{}, open: make(chan struct{})}
+		policy := map[[32]byte]Actor{}
 		agents := totalSlots/agentSlots + 1
 		for i := range agents {
 			id := fmt.Sprint("agent-", i)
-			s.Agents[sha256.Sum256([]byte(id))] = Actor{id, map[string]string{"demo": "read"}}
+			policy[sha256.Sum256([]byte(id))] = Actor{id, map[string]string{"demo": "read"}}
 		}
-		h := s.Handler()
+		h := testService(t, db, policy).Handler()
 		codes := make(chan int, agents*agentSlots)
 		call := func(agent int) {
 			r := httptest.NewRequest("POST", "http://localhost/v1/knowledge", strings.NewReader(`{"action":"changes","space":"demo"}`))
@@ -595,4 +601,35 @@ func TestTotalSlots(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Unit tests for notes can exercise the transaction body with a synthetic actor.
+// All transport tests go through the database registry.
+func (s Service) doAs(a Actor, in Input) (Result, error) {
+	var out Result
+	now := time.Now().UTC()
+	err := s.DB.Update(func(tx Tx) error {
+		var err error
+		out, err = apply(tx, a, in, now)
+		return err
+	})
+	return out, err
+}
+
+func testService(t *testing.T, db Store, policy map[[32]byte]Actor) Service {
+	t.Helper()
+	admin := func(input string, args ...string) {
+		t.Helper()
+		if err := RunAdmin(db, args, strings.NewReader(input)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	admin("", "init")
+	for digest, a := range policy {
+		admin(fmt.Sprintf("%x", digest), "agent", "add", a.ID, "--digest-file", "-")
+		for space, role := range a.Spaces {
+			admin("", "grant", a.ID, space, role)
+		}
+	}
+	return Service{DB: db}
 }

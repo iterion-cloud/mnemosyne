@@ -33,12 +33,11 @@ func testStore(t *testing.T) Store {
 }
 func TestFoundationMCP(t *testing.T) {
 	db := testStore(t)
-	policy := fmt.Sprintf(`[{"ID":"a","Digest":"%x","Spaces":{"demo":"write"}},{"ID":"b","Digest":"%x","Spaces":{"demo":"read"}}]`, sha256.Sum256([]byte("write")), sha256.Sum256([]byte("read")))
-	agents, err := ParseAgents(strings.NewReader(policy))
-	if err != nil {
-		t.Fatal(err)
-	}
-	s := Service{DB: db, Agents: agents}
+	writer, reader, author := rand.Text(), rand.Text(), rand.Text()
+	s := testService(t, db, map[[32]byte]Actor{
+		sha256.Sum256([]byte(writer)): {author, map[string]string{"demo": "write"}},
+		sha256.Sum256([]byte(reader)): {rand.Text(), map[string]string{"demo": "read"}},
+	})
 	h := s.Handler()
 	page := rand.Text()
 	call := func(role, action string, fail bool) {
@@ -64,16 +63,16 @@ func TestFoundationMCP(t *testing.T) {
 			t.Fatal("wrong text")
 		}
 	}
-	call("read", "append", true)
-	call("write", "append", false)
-	call("write", "append", false)
-	call("read", "read", false)
+	call(reader, "append", true)
+	call(writer, "append", false)
+	call(writer, "append", false)
+	call(reader, "read", false)
 	r := httptest.NewRequest("POST", "/v1/knowledge", bytes.NewReader(pack(Input{Space: "demo", Page: page, Block: "linux", Action: "history"})))
-	r.Header.Set("Authorization", "Bearer read")
+	r.Header.Set("Authorization", "Bearer "+reader)
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	var history Result
-	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &history) != nil || len(history.Events) != 1 || history.Events[0].Author != "a" {
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &history) != nil || len(history.Events) != 1 || history.Events[0].Author != author {
 		t.Fatal(w.Body.String())
 	}
 }
@@ -87,14 +86,14 @@ func TestResume(t *testing.T) {
 	a := Actor{"agent", map[string]string{space: "write"}}
 	s := Service{DB: db}
 	read := func(c string, n int) Result {
-		r, e := s.Do(a, Input{Action: "changes", Space: space, Cursor: c})
+		r, e := s.doAs(a, Input{Action: "changes", Space: space, Cursor: c})
 		if e != nil || len(r.Events) != n {
 			t.Fatalf("delta: %v count=%d expected=%d", e, len(r.Events), n)
 		}
 		return r
 	}
 	write := func(i int) {
-		_, e := s.Do(a, Input{Space: space, Action: "append", Page: "p", Block: fmt.Sprint(i), Text: "test", Op: "one"})
+		_, e := s.doAs(a, Input{Space: space, Action: "append", Page: "p", Block: fmt.Sprint(i), Text: "test", Op: "one"})
 		if e != nil {
 			t.Error(e)
 		}
@@ -125,23 +124,24 @@ func TestSpaceSize(t *testing.T) {
 	db := testStore(t)
 	space := rand.Text()
 	s := Service{DB: db}
-	a := Actor{"agent", map[string]string{space: "write", space + "-next": "write"}}
+	a := Actor{rand.Text(), map[string]string{space: "write", space + "-next": "write"}}
+	testService(t, db, map[[32]byte]Actor{sha256.Sum256([]byte(rand.Text())): a})
 	for i := range 150 {
 		var text strings.Builder
 		for text.Len() < 11900 {
 			text.WriteString(rand.Text())
 		}
-		if _, err := s.Do(a, Input{Space: space, Action: "replace", Page: "p", Block: fmt.Sprint(i), Text: text.String(), Op: "one"}); err != nil {
+		if _, err := s.doAs(a, Input{Space: space, Action: "replace", Page: "p", Block: fmt.Sprint(i), Text: text.String(), Op: "one"}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	// The largest block, fully escaped, must fit the database's value limit.
-	if _, err := s.Do(a, Input{Space: space + "-next", Action: "append", Page: "p", Block: "b", Text: strings.Repeat("\x01", blockLimit), Op: "one"}); err != nil {
+	if _, err := s.doAs(a, Input{Space: space + "-next", Action: "append", Page: "p", Block: "b", Text: strings.Repeat("\x01", blockLimit), Op: "one"}); err != nil {
 		t.Fatal(err)
 	}
 	size := func(space string) (n int64) {
 		w := httptest.NewRecorder()
-		Service{DB: db, Agents: map[[32]byte]Actor{{}: a}}.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		s.Handler().ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
 		_, sample, found := strings.Cut(w.Body.String(), fmt.Sprintf("mnemosyne_space_bytes{space=%q} ", space))
 		if _, err := fmt.Sscan(sample, &n); w.Code != 200 || !found || err != nil {
 			t.Fatal(w.Code, w.Body)

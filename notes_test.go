@@ -28,7 +28,7 @@ func (d *desk) try(in Input) (Result, error) {
 		d.ops++
 		in.Op = fmt.Sprint("op-", d.ops)
 	}
-	return d.s.Do(Actor{"w", map[string]string{d.space: "write"}}, in)
+	return d.s.doAs(Actor{"w", map[string]string{d.space: "write"}}, in)
 }
 func (d *desk) do(in Input) Result {
 	d.t.Helper()
@@ -210,11 +210,11 @@ func TestRefusals(t *testing.T) {
 	mine := Input{Action: "append", Page: "p", Block: "b", Op: "shared", Text: "y"}
 	d.do(mine)
 	mine.Space = "demo"
-	if _, err := d.s.Do(Actor{"other", map[string]string{"demo": "write"}}, mine); err != reused {
+	if _, err := d.s.doAs(Actor{"other", map[string]string{"demo": "write"}}, mine); err != reused {
 		t.Errorf("another agent's operation: %v", err)
 	}
 	a := Actor{"w", map[string]string{"zoo": "read", "demo": "write"}}
-	_, err := d.s.Do(a, Input{Action: "index", Space: "default"})
+	_, err := d.s.doAs(a, Input{Action: "index", Space: "default"})
 	if status, text := explain(err); status != 403 || text != "access denied: your spaces are demo, zoo" {
 		t.Error(status, text)
 	}
@@ -239,13 +239,13 @@ func TestArchiveGuards(t *testing.T) {
 		t.Fatalf("value of %d bytes exceeds FoundationDB's limit", n)
 	}
 	reader := Actor{"r", map[string]string{"demo": "read"}}
-	if _, err := d.s.Do(reader, Input{Action: "archive", Space: "demo", Page: "p", Block: "b", Base: first, Op: "x", Text: "r"}); err != readonly {
+	if _, err := d.s.doAs(reader, Input{Action: "archive", Space: "demo", Page: "p", Block: "b", Base: first, Op: "x", Text: "r"}); err != readonly {
 		t.Fatal(err)
 	}
-	if _, err := d.s.Do(reader, Input{Action: "index", Space: "demo"}); err != nil {
+	if _, err := d.s.doAs(reader, Input{Action: "index", Space: "demo"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.s.Do(reader, Input{Action: "index", Space: "other"}); err != forbidden(reader) {
+	if _, err := d.s.doAs(reader, Input{Action: "index", Space: "other"}); err != forbidden(reader) {
 		t.Fatal(err)
 	}
 }
@@ -511,7 +511,7 @@ func TestSearchPages(t *testing.T) {
 // What an agent receives by connecting is what makes it use the memory at all.
 func TestGuide(t *testing.T) {
 	spaces := map[string]string{"zoo": "read", "commun": "write", "public": "read"}
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", spaces}, sha256.Sum256([]byte("o")): {"o", map[string]string{"cache": "read"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", spaces}, sha256.Sum256([]byte("o")): {"o", map[string]string{"cache": "read"}}})
 	h := s.Handler()
 	call := func(method, params string, out any) string {
 		t.Helper()
@@ -607,7 +607,7 @@ func TestGuide(t *testing.T) {
 
 // A tool announced as read-only stays so, whatever its arguments say.
 func TestToolDecidesAction(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	d := &desk{t: t, s: s, space: "demo"}
 	id := d.note("p", "b", "x")
 	out := post(s, `{"name":"knowledge_read","arguments":{"action":"archive","space":"demo","page":"p","block":"b","op":"o","text":"r"}}`)
@@ -619,7 +619,7 @@ func TestToolDecidesAction(t *testing.T) {
 // The newest protocol has no initialize: the instructions come from server/discover, and they name
 // the spaces of one agent, which no shared cache may serve to another.
 func TestDiscover(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	r := httptest.NewRequest("POST", "http://localhost/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"server/discover","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"t","version":"1"},"io.modelcontextprotocol/clientCapabilities":{}}}}`))
 	for name, value := range map[string]string{"Content-Type": "application/json", "Accept": "application/json, text/event-stream", "Authorization": "Bearer w", "Mcp-Protocol-Version": "2026-07-28", "Mcp-Method": "server/discover"} {
 		r.Header.Set(name, value)
@@ -640,7 +640,11 @@ func (down) Update(func(Tx) error) error { return errors.New("node 10.0.0.1 is d
 
 // The agent learns that the storage failed, not how.
 func TestFailureOverMCP(t *testing.T) {
-	s := Service{DB: down{}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	// Authentication succeeds, then the note transaction fails. An outage at
+	// admission is covered separately by TestStalePrincipal.
+	db := &memory{data: records{}}
+	s := testService(t, db, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "read"}}})
+	s.DB = &failSecondUpdate{Store: db}
 	if out := post(s, `{"name":"knowledge_read","arguments":{"space":"demo","page":"p","block":"b"}}`); !strings.Contains(out, `"isError":true`) || !strings.Contains(out, "storage unavailable") || strings.Contains(out, "10.0") {
 		t.Fatal(out)
 	}
@@ -659,7 +663,7 @@ func post(s Service, params string) string {
 // A writer can reconcile a stale edit from the MCP error alone. Other refusals
 // must not attach note content, even when the storage layer returned a snapshot.
 func TestConflictOverMCP(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	d := &desk{t: t, s: s, space: "demo"}
 	first := d.note("p", "b", "UI 3000")
 	tail := "\nAPI 9000"
@@ -721,7 +725,7 @@ func TestConflictOverMCP(t *testing.T) {
 
 // Over HTTP a conflict carries the version to merge. Two credentials are no credential.
 func TestConflictOverHTTP(t *testing.T) {
-	s := Service{DB: &memory{data: records{}}, Agents: map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}}}
+	s := testService(t, &memory{data: records{}}, map[[32]byte]Actor{sha256.Sum256([]byte("w")): {"w", map[string]string{"demo": "write"}}})
 	id := (&desk{t: t, s: s, space: "demo"}).note("p", "b", "theirs")
 	send := func(credentials ...string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", "http://localhost/v1/knowledge", strings.NewReader(`{"action":"replace","space":"demo","page":"p","block":"b","op":"o","text":"mine"}`))
@@ -799,7 +803,7 @@ func BenchmarkIndex(b *testing.B) {
 		db.data["kb2/demo/index/"+noteKey(fmt.Sprintf("f%03d", i/2), fmt.Sprint("n", i))] = pack(line{Title: strings.Repeat("x", 120)})
 	}
 	for b.Loop() {
-		if _, err := index(db, "kb2/demo/", Input{Space: "demo"}); err != nil {
+		if _, err := index(db.data, "kb2/demo/", Input{Space: "demo"}); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -811,7 +815,7 @@ func BenchmarkSearch(b *testing.B) {
 		db.data["kb2/demo/current/"+noteKey("p", fmt.Sprintf("n%03d", i))] = pack(Snapshot{Text: strings.Repeat("Une phrase à lire, où rien ne correspond. ", 280)})
 	}
 	for b.Loop() {
-		if _, err := search(db, "kb2/demo/", Input{Space: "demo", Query: strings.Repeat("absent ", searchWords)}); err != nil {
+		if _, err := search(db.data, "kb2/demo/", Input{Space: "demo", Query: strings.Repeat("absent ", searchWords)}); err != nil {
 			b.Fatal(err)
 		}
 	}
