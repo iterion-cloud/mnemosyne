@@ -49,5 +49,13 @@ jobs:
         run: |
           set -euo pipefail
           git -c 'credential.helper=!gh auth git-credential' push --no-follow-tags origin "$SITE:refs/heads/gh-pages"
-          # GITHUB_TOKEN pushes do not trigger Pages. Also rebuild on a retry.
-          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          # A token push may need an explicit build. Avoid cancelling one already started.
+          builds="repos/$GITHUB_REPOSITORY/pages/builds"
+          for attempt in 1 2 3; do
+            if [[ "$attempt" != 1 ]]; then sleep 3; fi
+            latest=$(gh api "$builds/latest" --jq '[.commit,.status] | join(" ")' 2>/dev/null) || continue
+            case "$latest" in
+              "$SITE queued"|"$SITE building"|"$SITE built") exit 0 ;;
+            esac
+          done
+          gh api --silent --method POST "$builds"

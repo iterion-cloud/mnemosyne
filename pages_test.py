@@ -48,7 +48,7 @@ class Pages(unittest.TestCase):
         first = git("subtree", "split", "--quiet", "--prefix=docs", "HEAD")
         git("push", "-q", "origin", first + ":refs/heads/gh-pages")
 
-        def run(valid=True):
+        def run(valid=True, *, latest="missing", request=True):
             with tempfile.TemporaryDirectory(dir=root) as work:
                 output.write_text("")
                 result = subprocess.run(["bash", "-c", prepare["run"]], env=env, cwd=work)
@@ -57,10 +57,24 @@ class Pages(unittest.TestCase):
                     self.assertEqual(output.read_text(), "")
                     return
                 site = output.read_text().strip().removeprefix("site=")
-                stub = 'gh() { printf "%s" "$*"; }\n'
+                stub = """
+                sleep() { :; }
+                gh() {
+                    if [[ $1 == api && $2 == repos/site/pages/builds/latest ]]; then
+                        case "$LATEST" in
+                            missing) return 1 ;;
+                            stale) echo "previous built" ;;
+                            *) echo "$SITE $LATEST" ;;
+                        esac
+                    else
+                        printf "%s" "$*"
+                    fi
+                }
+                """
                 call = subprocess.check_output(["bash", "-c", stub + publish["run"]],
-                                               env=dict(env, SITE=site), cwd=work, text=True)
-                self.assertEqual(call, "api --silent --method POST repos/site/pages/builds")
+                                               env=dict(env, SITE=site, LATEST=latest), cwd=work, text=True)
+                expected = "api --silent --method POST repos/site/pages/builds" if request else ""
+                self.assertEqual(call, expected)
                 self.assertEqual(git("rev-parse", "gh-pages^{tree}", cwd=repo),
                                  git("rev-parse", "main:docs", cwd=repo))
 
@@ -69,7 +83,9 @@ class Pages(unittest.TestCase):
         run()
         updated = git("rev-parse", "gh-pages", cwd=repo)
         self.assertNotEqual(first, updated)
-        run()  # A retry must request the build even if the push already succeeded.
+        for latest in ("queued", "building", "built", "errored", "stale"):
+            with self.subTest(latest=latest):
+                run(latest=latest, request=latest in ("errored", "stale"))
         self.assertEqual(git("rev-parse", "gh-pages", cwd=repo), updated)
         for name in ("index.html", ".nojekyll", ".github", "link"):
             with self.subTest(path=name):
