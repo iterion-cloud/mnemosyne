@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,7 @@ import (
 const AdminUsage = `mnemosyne                         serve HTTP and MCP
 mnemosyne init                    initialize an empty access registry
 mnemosyne migrate --agents-file PATH
+mnemosyne agent list [--after ID] print a private JSON page of agents and grants
 mnemosyne agent add ID --digest-file PATH
 mnemosyne agent rotate ID --digest-file PATH
 mnemosyne agent disable ID        permanently retire the ID and credential
@@ -44,14 +46,30 @@ type change struct {
 	Imported int    `json:",omitempty"`
 }
 
-// Only report fixed, non-sensitive errors. In particular never echo arguments,
-// database keys, file contents or untrusted parser diagnostics.
+// RunAdmin is the error-only interface used by programmatic callers.
 func RunAdmin(db Store, args []string, stdin io.Reader) error {
-	c := change{Op: rand.Text(), At: time.Now().UTC(), Operator: os.Getenv("MNEMOSYNE_OPERATOR")}
-	if c.Operator != "" && !name.MatchString(c.Operator) {
+	return RunAdminCLI(db, args, stdin, io.Discard)
+}
+
+// RunAdminCLI prints a private listing or acknowledges a change. Never echo
+// arguments, database keys, file contents or untrusted parser diagnostics.
+func RunAdminCLI(db Store, args []string, stdin io.Reader, stdout io.Writer) error {
+	operator := os.Getenv("MNEMOSYNE_OPERATOR")
+	if operator != "" && !name.MatchString(operator) {
 		return adminError("invalid MNEMOSYNE_OPERATOR")
 	}
-	err := c.run(db, args, stdin)
+	var err error
+	if len(args) >= 2 && args[0] == "agent" && args[1] == "list" {
+		err = listAgents(db, args[2:], stdout)
+	} else {
+		c := change{Op: rand.Text(), At: time.Now().UTC(), Operator: operator}
+		if err = c.run(db, args, stdin); err == nil {
+			if _, err := io.WriteString(stdout, "OK\n"); err != nil {
+				return adminError("cannot write acknowledgement")
+			}
+			return nil
+		}
+	}
 	var safe adminError
 	if err == nil || errors.As(err, &safe) {
 		return err
@@ -60,6 +78,72 @@ func RunAdmin(db Store, args []string, stdin io.Reader) error {
 		return registryUnavailable
 	}
 	return adminError("access registry transaction failed, verify the database and retry")
+}
+
+// Never serialize the registry rows themselves. In particular, agent values
+// carry credential material, and retired agents can still be awaiting cleanup.
+type listedAgent struct {
+	ID       string            `json:"id"`
+	Disabled bool              `json:"disabled"`
+	Spaces   map[string]string `json:"spaces"`
+}
+
+type agentPage struct {
+	Agents []listedAgent `json:"agents"`
+	Next   string        `json:"next,omitempty"`
+}
+
+func listAgents(db Store, args []string, stdout io.Writer) error {
+	const limit = 64
+	begin, end := subtree(agentPrefix, "")
+	if len(args) != 0 {
+		if len(args) != 2 || args[0] != "--after" || !name.MatchString(args[1]) {
+			return adminError(AdminUsage)
+		}
+		begin = agentPrefix + args[1] + "\x00"
+	}
+	var page agentPage
+	err := db.Update(func(tx Tx) error {
+		if err := registryReady(tx); err != nil {
+			return err
+		}
+		rows, err := tx.Range(begin, end, limit+1)
+		if err != nil {
+			return err
+		}
+		page = agentPage{Agents: make([]listedAgent, 0, len(rows))}
+		for i, row := range rows {
+			if i == limit {
+				page.Next = page.Agents[i-1].ID
+				break
+			}
+			id := strings.TrimPrefix(row.Key, agentPrefix)
+			if !name.MatchString(id) {
+				return registryUnavailable
+			}
+			entry := listedAgent{ID: id, Disabled: string(row.Value) == retired, Spaces: map[string]string{}}
+			if !entry.Disabled {
+				if len(row.Value) != len(principal{}.digest) {
+					return registryUnavailable
+				}
+				a, err := grants(tx, id)
+				if err != nil {
+					return err
+				}
+				entry.Spaces = a.Spaces
+			}
+			page.Agents = append(page.Agents, entry)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// FoundationDB may have retried the callback. Emit only its final result.
+	if err := json.NewEncoder(stdout).Encode(page); err != nil {
+		return adminError("cannot write listing")
+	}
+	return nil
 }
 
 func readInput(path string, stdin io.Reader, limit int64) ([]byte, error) {

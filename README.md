@@ -139,11 +139,14 @@ The agent keeps a high-entropy token and gives the administrator only its SHA-25
 ```sh
 mnemosyne agent add alice --digest-file /private/alice.digest
 mnemosyne grant alice demo write
+mnemosyne agent list
 mnemosyne grant alice demo read
 mnemosyne agent rotate alice --digest-file /private/replacement.digest
 mnemosyne revoke alice demo
 mnemosyne agent disable alice
 ```
+
+`agent list` reads up to 64 agents in ID order. Its private JSON output contains an `agents` array with only `id`, `disabled` and `spaces` (space names mapped to `read` or `write`). Keep it out of logs. If the response includes `next`, pass that ID to `mnemosyne agent list --after ID` to continue. Each page has its own database snapshot. Disabled agents have no effective grants, even during cleanup.
 
 Each line is a separate operation. A new agent starts with no grants. `write` includes reading. `grant` sets the role on one space, and `revoke` removes it. An active agent with no grants still authenticates (HTTP 403 on a space). Rotation preserves authorship and grants. **Disable permanently retires the ID and token** (HTTP 401). If membership cleanup fails, repeat disable to finish. Retired credentials cannot be reassigned. Repeat an identical command to retry an unchanged state.
 

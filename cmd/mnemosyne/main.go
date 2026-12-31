@@ -26,10 +26,9 @@ func main() {
 		log.Fatal("cannot initialize FoundationDB")
 	}
 	if len(os.Args) > 1 {
-		if err := mnemosyne.RunAdmin(db, os.Args[1:], os.Stdin); err != nil {
+		if err := mnemosyne.RunAdminCLI(db, os.Args[1:], os.Stdin, os.Stdout); err != nil {
 			log.Fatal(err)
 		}
-		fmt.Println("OK")
 		return
 	}
 	// Never import a mounted file on startup. A stale copy must not resurrect access.
