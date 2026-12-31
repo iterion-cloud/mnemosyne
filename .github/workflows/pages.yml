@@ -53,7 +53,8 @@ jobs:
           builds="repos/$GITHUB_REPOSITORY/pages/builds"
           for attempt in 1 2 3; do
             if [[ "$attempt" != 1 ]]; then sleep 3; fi
-            latest=$(gh api "$builds/latest" --jq '[.commit,.status] | join(" ")' 2>/dev/null) || continue
+            # An empty list means no build. A failed lookup must never trigger a POST.
+            latest=$(gh api "$builds?per_page=1" --jq '.[0] | select(.) | [.commit,.status] | join(" ")')
             case "$latest" in
               "$SITE queued"|"$SITE building"|"$SITE built") exit 0 ;;
             esac

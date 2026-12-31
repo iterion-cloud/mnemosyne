@@ -60,9 +60,10 @@ class Pages(unittest.TestCase):
                 stub = """
                 sleep() { :; }
                 gh() {
-                    if [[ $1 == api && $2 == repos/site/pages/builds/latest ]]; then
+                    if [[ $1 == api && $2 == 'repos/site/pages/builds?per_page=1' ]]; then
                         case "$LATEST" in
-                            missing) return 1 ;;
+                            missing) return 0 ;;
+                            unavailable) return 1 ;;
                             stale) echo "previous built" ;;
                             *) echo "$SITE $LATEST" ;;
                         esac
@@ -71,10 +72,12 @@ class Pages(unittest.TestCase):
                     fi
                 }
                 """
-                call = subprocess.check_output(["bash", "-c", stub + publish["run"]],
-                                               env=dict(env, SITE=site, LATEST=latest), cwd=work, text=True)
+                result = subprocess.run(["bash", "-c", stub + publish["run"]],
+                                        env=dict(env, SITE=site, LATEST=latest), cwd=work,
+                                        text=True, capture_output=True)
                 expected = "api --silent --method POST repos/site/pages/builds" if request else ""
-                self.assertEqual(call, expected)
+                self.assertEqual(result.stdout, expected)
+                self.assertEqual(result.returncode == 0, latest != "unavailable")
                 self.assertEqual(git("rev-parse", "gh-pages^{tree}", cwd=repo),
                                  git("rev-parse", "main:docs", cwd=repo))
 
@@ -83,7 +86,7 @@ class Pages(unittest.TestCase):
         run()
         updated = git("rev-parse", "gh-pages", cwd=repo)
         self.assertNotEqual(first, updated)
-        for latest in ("queued", "building", "built", "errored", "stale"):
+        for latest in ("queued", "building", "built", "errored", "stale", "unavailable"):
             with self.subTest(latest=latest):
                 run(latest=latest, request=latest in ("errored", "stale"))
         self.assertEqual(git("rev-parse", "gh-pages", cwd=repo), updated)
