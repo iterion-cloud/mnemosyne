@@ -105,27 +105,13 @@ Avant un push ou un déploiement, actualiser les références distantes et exami
 
 ### Publier la documentation
 
-Modifier `docs/` sur `main`. Tester avec `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs`, vérifier les liens relatifs, les thèmes et le parcours de conflit de la démo. GitHub Actions est désactivé sur ce dépôt. Pour conserver le lien `AGENTS.md` à la racine de `main`, Pages sert la racine de `gh-pages`, qui contient uniquement les fichiers suivis de `docs/`, dont `.nojekyll`.
+Modifier uniquement les sources du site dans `docs/`. Tester avec `python3 -m http.server 8000 --bind 127.0.0.1 --directory docs`, vérifier les liens relatifs, les thèmes et le parcours de conflit de la démo. Examiner les fichiers qui deviendront publics à la racine du site.
 
-Après chaque mise à jour de `docs/` poussée sur `main`, exécuter ce bloc depuis la racine du dépôt au commit relu. Examiner aussi les fichiers qui deviendront des fichiers racine sur `gh-pages`. Ne jamais modifier cette branche à la main ni forcer sa mise à jour.
+Un push qui modifie `docs/` sur `main` lance [Publish documentation](.github/workflows/pages.yml). Le workflow extrait les fichiers suivis de `docs/` avec `git subtree split`, vérifie l’arbre et met à jour `gh-pages` en avance rapide. Le lien `AGENTS.md` reste sur `main`. Conserver la source GitHub Pages sur la racine de `gh-pages`. Ne jamais modifier cette branche à la main ni forcer sa mise à jour.
 
-```bash
-(
-set -euo pipefail
-git fetch origin
-source=$(git rev-parse origin/main)
-[[ $(git rev-parse HEAD) == "$source" ]] || { echo "Réexaminer main avant publication." >&2; exit 1; }
-site=$(git subtree split --prefix=docs "$source")
-[[ $(git rev-parse "$site^{tree}") == $(git rev-parse "$source:docs") ]]
-git ls-tree -r --format='%(objectmode)' "$site" | awk '!/^100(644|755)$/ {exit 1}'
-for file in index.html .nojekyll; do
-    [[ $(git cat-file -t "$site:$file") == blob ]] || { echo "Fichier attendu dans docs/ : $file" >&2; exit 1; }
-done
-git push --no-follow-tags origin "$site:refs/heads/gh-pages"
-)
-```
+Le workflow demande ensuite une reconstruction. Attendre le succès du déploiement Pages pour le commit de `gh-pages`, puis comparer le [site](https://iterion-cloud.github.io/mnemosyne/) à `origin/main:docs`. En cas de publication interrompue, relancer **Publish documentation** sur `main` depuis [Actions](https://github.com/iterion-cloud/mnemosyne/actions/workflows/pages.yml). La relance reprend la dernière version de `main`, même si la branche du site est déjà synchronisée. Cette opération est indépendante de l’API.
 
-Attendre le succès du déploiement GitHub Pages pour le commit publié, puis comparer le [site](https://iterion-cloud.github.io/mnemosyne/) et ses ressources à `origin/main:docs`. Cette opération est indépendante de l’API.
+Après une modification du workflow, exécuter `actionlint .github/workflows/pages.yml` et `unshare -rn -- python3 -I pages_test.py` sous Linux avec PyYAML. Le test utilise des dépôts jetables et simule la demande de reconstruction.
 
 ### Migrer les droits vers FoundationDB
 

@@ -34,4 +34,4 @@ The CLI generates one operation ID before entering a retriable transaction. An a
 
 There is an extra database round trip for admission. Authentication fails closed on storage failure. Disable retires the identity and token before cleaning up memberships in bounded batches. If cleanup is interrupted, metrics may still include a retired agent’s former spaces until the command is repeated.
 
-Native restores also restore the access registry to the backup date. Follow the [migration and recovery procedure](../../README.md#operations) before reopening traffic. Keep an independent protected record of administrative changes for reconciliation.
+Native restores also restore the access registry to the backup date. Follow the [migration and recovery procedure](https://github.com/iterion-cloud/mnemosyne/blob/main/README.md#operations) before reopening traffic. Keep an independent protected record of administrative changes for reconciliation.

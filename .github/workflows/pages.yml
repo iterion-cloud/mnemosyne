@@ -1,0 +1,53 @@
+name: Publish documentation
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: mnemosyne-pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Extract and validate the current docs tree
+        id: docs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A delayed run or retry must publish the latest main, with full history.
+          git clone --quiet --no-tags --branch main "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          tree=$(git rev-parse HEAD:docs)
+          git ls-tree -r --format='%(objectmode)' "$tree" | awk '!/^100(644|755)$/ {exit 1}'
+          for file in index.html .nojekyll; do
+            [[ $(git cat-file -t "$tree:$file") == blob ]] || exit 1
+          done
+          if git cat-file -e "$tree:.github" 2>/dev/null; then
+            echo "::error::docs/.github would be published at the repository root"
+            exit 1
+          fi
+          site=$(git subtree split --quiet --prefix=docs HEAD)
+          [[ $(git rev-parse "$site^{tree}") == "$tree" ]]
+          git merge-base --is-ancestor origin/gh-pages "$site"
+          echo "site=$site" >> "$GITHUB_OUTPUT"
+
+      - name: Fast-forward gh-pages and request a Pages build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITE: ${{ steps.docs.outputs.site }}
+        run: |
+          set -euo pipefail
+          git -c 'credential.helper=!gh auth git-credential' push --no-follow-tags origin "$SITE:refs/heads/gh-pages"
+          # GITHUB_TOKEN pushes do not trigger Pages. Also rebuild on a retry.
+          gh api --silent --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
