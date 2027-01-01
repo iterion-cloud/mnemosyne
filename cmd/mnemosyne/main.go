@@ -32,7 +32,16 @@ func main() {
 		return
 	}
 	// Never import a mounted file on startup. A stale copy must not resurrect access.
-	dispatch := mnemosyne.Service{DB: db}.Handler()
+	service := mnemosyne.Service{DB: db}
+	var dispatch http.Handler
+	if path := os.Getenv("MNEMOSYNE_FEDERATION"); path != "" {
+		dispatch, err = service.HandlerWithFederation(path)
+		if err != nil {
+			log.Fatal("cannot load federation configuration")
+		}
+	} else {
+		dispatch = service.Handler()
+	}
 	server := http.Server{Addr: ":8080", Handler: dispatch, ReadTimeout: 10 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second}
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGTERM)

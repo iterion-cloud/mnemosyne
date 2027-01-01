@@ -14,12 +14,17 @@ import (
 )
 
 func testStore(t *testing.T) Store {
+	return testStoreAt(t, "fdb")
+}
+
+func testStoreAt(t *testing.T, host string) Store {
+	t.Helper()
 	if os.Getenv("TEST_FDB") != "yes" {
 		t.Skip("no isolated cluster")
 	}
-	ips, err := net.LookupHost("fdb")
-	if err != nil {
-		t.Fatal(err)
+	ips, err := net.LookupHost(host)
+	if err != nil || len(ips) != 1 {
+		t.Fatal("expected one isolated FoundationDB fixture address")
 	}
 	path := t.TempDir() + "/test.cluster"
 	if err = os.WriteFile(path, []byte("docker:docker@"+ips[0]+":4500\n"), 0600); err != nil {

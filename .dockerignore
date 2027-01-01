@@ -6,3 +6,12 @@
 !cmd/
 !cmd/mnemosyne/
 !cmd/mnemosyne/*.go
+!cmd/mnemo-ref/
+!cmd/mnemo-ref/*.go
+!internal/
+!internal/citation/
+!internal/citation/*.go
+!internal/strictjson/
+!internal/strictjson/*.go
+!internal/federation/
+!internal/federation/*.go

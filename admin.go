@@ -24,6 +24,12 @@ mnemosyne agent rotate ID --digest-file PATH
 mnemosyne agent disable ID        permanently retire the ID and credential
 mnemosyne grant ID SPACE read|write
 mnemosyne revoke ID SPACE
+mnemosyne federation epoch PREVIOUS NEXT   use - for the first PREVIOUS
+mnemosyne federation sponsor FILE
+mnemosyne federation accept FILE --digest-file PATH
+mnemosyne federation withdraw ID
+mnemosyne federation reserve --digest-file PATH
+Federation files require private absolute paths or - for at most one input.
 Set FDB_CLUSTER_FILE. A path of - reads from stdin. Supply a hexadecimal SHA-256
 digest, never the token. Use migrate instead of init for an existing installation.`
 
@@ -165,10 +171,23 @@ func readInput(path string, stdin io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+func decodeDigest(data []byte, digest *[32]byte) error {
+	data = bytes.TrimSpace(data)
+	if len(data) != 64 {
+		return adminError("expected a SHA-256 digest in hexadecimal")
+	}
+	if _, err := hex.Decode(digest[:], data); err != nil {
+		return adminError("invalid hexadecimal digest")
+	}
+	return nil
+}
+
 func (c change) run(db Store, args []string, stdin io.Reader) error {
 	const usage = adminError(AdminUsage)
 	var digest [32]byte
 	switch {
+	case len(args) > 0 && args[0] == "federation":
+		return c.federation(db, args[1:], stdin)
 	case len(args) == 1 && args[0] == "init":
 		return c.bootstrap(db, nil, nil)
 	case len(args) == 3 && args[0] == "migrate" && args[1] == "--agents-file":
@@ -188,12 +207,8 @@ func (c change) run(db Store, args []string, stdin io.Reader) error {
 		if err != nil {
 			return err
 		}
-		data = bytes.TrimSpace(data)
-		if len(data) != 64 {
-			return adminError("expected a SHA-256 digest in hexadecimal")
-		}
-		if _, err = hex.Decode(digest[:], data); err != nil {
-			return adminError("invalid hexadecimal digest")
+		if err := decodeDigest(data, &digest); err != nil {
+			return err
 		}
 	case len(args) == 3 && args[0] == "agent" && args[1] == "disable":
 		c.Action, c.ID = "disable", args[2]
@@ -207,6 +222,19 @@ func (c change) run(db Store, args []string, stdin io.Reader) error {
 	if !name.MatchString(c.ID) || ((c.Action == "grant" || c.Action == "revoke") && !name.MatchString(c.Space)) {
 		return adminError("invalid agent or space name")
 	}
+	err := c.update(db, func(tx Tx) error { return c.apply(tx, digest) })
+	if err != nil || c.Action != "disable" {
+		return err
+	}
+	// An ID is never reissued. Remove its memberships in bounded batches only
+	// after its token has stopped working. Re-running disable resumes cleanup.
+	if err := clearGrants(db, c.ID); err != nil {
+		return adminError("agent disabled, repeat disable to finish removing memberships")
+	}
+	return nil
+}
+
+func (c change) update(db Store, apply func(Tx) error) error {
 	err := db.Update(func(tx Tx) error {
 		if err := registryReady(tx); err != nil {
 			return err
@@ -217,20 +245,16 @@ func (c change) run(db Store, args []string, stdin io.Reader) error {
 		if err != nil || prior != nil {
 			return err
 		}
-		return c.apply(tx, digest)
+		if err := apply(tx); err != nil {
+			return err
+		}
+		tx.Put(auditPrefix+c.Op, pack(c))
+		return nil
 	})
 	if errors.Is(err, errUnchanged) {
-		err = nil
+		return nil
 	}
-	if err != nil || c.Action != "disable" {
-		return err
-	}
-	// An ID is never reissued. Remove its memberships in bounded batches only
-	// after its token has stopped working. Re-running disable resumes cleanup.
-	if err := clearGrants(db, c.ID); err != nil {
-		return adminError("agent disabled, repeat disable to finish removing memberships")
-	}
-	return nil
+	return err
 }
 
 // Import is one transaction. Retrying the same input acknowledges the original
@@ -301,7 +325,7 @@ func (c change) apply(tx Tx, digest [32]byte) error {
 	}
 	if string(current) == retired {
 		if c.Action == "disable" {
-			return nil
+			return errUnchanged
 		}
 		return adminError("agent permanently disabled")
 	}
@@ -345,7 +369,6 @@ func (c change) apply(tx Tx, digest [32]byte) error {
 	default:
 		return adminError("unknown access operation")
 	}
-	tx.Put(auditPrefix+c.Op, pack(c))
 	return nil
 }
 

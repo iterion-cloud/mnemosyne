@@ -7,12 +7,13 @@ COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 FROM deps AS build
 COPY . .
-RUN go build -o /bin/mnemosyne ./cmd/mnemosyne && go test -race -c -o /bin/check .
+RUN go build -o /bin/mnemosyne ./cmd/mnemosyne && go build -o /bin/mnemo-ref ./cmd/mnemo-ref && go test -race -c -o /bin/check .
 FROM build AS tests
 USER 65534:65534
 ENTRYPOINT ["/bin/check", "-test.v", "-test.count=10"]
 FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 COPY --from=build /opt/fdb/usr/lib/libfdb_c.so /usr/lib/
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /bin/mnemosyne /usr/local/bin/mnemosyne
 USER 65534:65534
 ENTRYPOINT ["/usr/local/bin/mnemosyne"]

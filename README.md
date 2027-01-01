@@ -68,6 +68,18 @@ To remove the trial: `docker rm -f mnemosyne mnemosyne-db && docker network rm m
 
 A space holds folders, a folder holds notes. The space carries the rights, the folder the subject. On the wire a folder is a `page` and a note is a `block`. `docs/adr/0001-folders-index-and-agent-instructions.md` says why.
 
+## Reading across independent servers
+
+The optional [experimental reader](experiments/federation/CLIENT.md) can cite a revision offline, check it later and search selected spaces on several servers. Build it with `go build ./cmd/mnemo-ref`. Each server still grants access separately. A search sends the query to each selected operator and receives note text locally, even when it prints only references. The reader has no messaging or write operations.
+
+For [bilateral read admissions](experiments/federation/OPERATIONS.md), the host approves one space and asks the reader's home server to confirm the same admission on every read and search page. Either side can withdraw it. The optional routes are disabled by default. Local accounts and existing direct grants remain independent, so retire any direct grants for the same mandate before switching. An unavailable sponsor suspends federated reads. The pilot requires a separately managed generation witness and isolated recovery.
+
+Each host replica runs up to 96 federated reads and search requests concurrently. Up to 48 additional requests can wait in arrival order for up to 3.5 seconds before authorization. A full queue or an expired wait returns an empty HTTP 429. Each sponsor replica handles up to 64 status requests concurrently and rejects excess requests immediately. At most 16 requests per route can process local transactions concurrently. Waiting for the other site uses no local transaction slot.
+
+The host can keep 64 idle connections per sponsor. It must validate a complete approval in less than three seconds. Only an explicit HTTP 403 from the sponsor can still determine the response during the fourth second of the same call. If the sponsor stays silent, the host returns an empty 503. Each new read requires a new decision.
+
+The decision must still be fresh when the response starts, less than five seconds after the host began consulting the sponsor. Queueing and network delays can make a client wait longer for an explicit refusal. See the [saturated reread tests](experiments/federation/RELECTURES-F2.md), [refusal timing tests](experiments/federation/REFUS-F2.md), [fairness tests](experiments/federation/EQUITE-F2.md) and [rollout notes](experiments/federation/OPERATIONS.md#dimensionner-et-mettre-à-jour-les-réplicas).
+
 ## Client contract
 
 Send a bearer credential to `/mcp` or POST JSON to `/v1/knowledge`. MCP tools use the `knowledge_` prefix instead of the HTTP `action` field. Supply `space` on every call.
@@ -114,7 +126,7 @@ Each write updates the line of its note in the same transaction. A note written 
 
 ## Operations
 
-See the [access registry design](docs/adr/0002-access-registry.md). Run the server with no arguments. Set `FDB_CLUSTER_FILE` for both the server and CLI. The container listens on port 8080 without TLS. Use an isolated network and route only `/mcp` and `/v1/knowledge` through the proxy. The internal endpoints require no credential. `GET /readyz` checks the database and registry version (204 when ready, 503 otherwise). `GET /metrics` reports the estimated size of each space with a grant and the write limit as `mnemosyne_space_bytes{space}` and `mnemosyne_space_limit_bytes`.
+See the [access registry design](docs/adr/0002-access-registry.md). Run the server with no arguments. Set `FDB_CLUSTER_FILE` for both the server and CLI. The container listens on port 8080 without TLS. Use an isolated network and route only `/mcp` and `/v1/knowledge` through the proxy by default. If you enable federation, add only the [routes required by this site's role](experiments/federation/OPERATIONS.md#activer-le-contrôle-en-ligne). The internal health and metrics endpoints require no credential. `GET /readyz` checks the database and registry version (204 when ready, 503 otherwise). `GET /metrics` reports the estimated size of each space with a grant and the write limit as `mnemosyne_space_bytes{space}` and `mnemosyne_space_limit_bytes`.
 
 ### Migrate existing agents once
 
@@ -154,7 +166,7 @@ Every replica checks the credential and the requested grant in the note transact
 
 ### Recovery and tests
 
-Native backups include the access registry. Restore in isolation, then reapply any subsequent rotations, disables and revocations from a separate protected change record before reopening traffic. If that record is incomplete, keep the restored database isolated until all access has been reconciled. The in-database audit goes back to the snapshot too. Application `export` contains only note events. `bash recovery.sh` exercises native restore of a database aged by 90 days, including credential continuity, a disabled agent, history, replay and new changes.
+Native backups include the access registry. Restore in isolation, then reapply any subsequent rotations, disables and revocations from a separate protected change record before reopening traffic. If that record is incomplete, keep the restored database isolated until all access has been reconciled. The in-database audit goes back to the snapshot too. If federation was configured, follow the [additional recovery procedure](experiments/federation/OPERATIONS.md#restaurer-un-site) before reopening any traffic. Application `export` contains only note events. `bash recovery.sh` exercises native restore of a database aged by 90 days, including credential continuity, a disabled agent, admission invalidation, history, replay and new changes.
 
 The local Compose fixture has no published ports. With the isolated `mnemosyne-pilot-641a` FoundationDB fixture already configured and running, build `tests app`, run `tests` with `--no-deps`, then run `bash smoke.sh` from this directory. The network test creates disposable identities, writes to a unique synthetic space and checks changes on two live replicas. Never point it at a shared deployment.
 

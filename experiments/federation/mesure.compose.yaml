@@ -1,0 +1,11 @@
+# Isolated test overlay for TestF2RevocationTiming. Both databases are disposable.
+services:
+  fdb: &disposable
+    logging: {driver: none}
+    tmpfs:
+      - /var/fdb/data:size=4g,mode=0755
+  fdbb:
+    <<: *disposable
+    extends:
+      file: compose.yaml
+      service: fdb

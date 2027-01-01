@@ -95,6 +95,7 @@ func TestRecovery(t *testing.T) {
 	if len(h.Events) != 2 || h.Events[1].Parent != h.Events[0].ID || h.Events[1].Author != "writer" {
 		t.Fatal("invalid history")
 	}
+	recoveryAdmission(t, db, phase, h.Events[0].At)
 	current := call("read", "", "", "").Current
 	if current.Text != "knowledge base" || current.ID != h.Events[1].ID {
 		t.Fatal("wrong snapshot")
