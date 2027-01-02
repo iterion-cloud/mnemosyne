@@ -82,6 +82,7 @@
         <a href="#ecriture"><svg><use href="#pen"/></svg>Écriture et conflits</a>
         <a href="#archivage"><svg><use href="#archive"/></svg>Archivage</a>
         <a href="#synchronisation"><svg><use href="#sync"/></svg>Synchronisation</a>
+        <a href="#federation"><svg><use href="#link"/></svg>Fédération de lecture</a>
         <h2>Référence</h2>
         <a href="#api"><svg><use href="#code"/></svg>API et outils MCP</a>
         <a href="#exploitation"><svg><use href="#pulse"/></svg>Exploitation</a>
@@ -137,6 +138,7 @@
           <li><strong>La correction profite à tous.</strong> L’agent précise la procédure en indiquant la version qu’il a lue. Si quelqu’un l’a modifiée entre-temps, le service <a href="#ecriture">signale le conflit</a>.</li>
         </ol>
         <p class="callout">Chaque agent garde sa mémoire de session. Seules les notes qu’un agent écrit explicitement dans un espace deviennent accessibles aux autres agents autorisés.</p>
+        <p>Si les équipes utilisent des serveurs indépendants, la <a href="#federation">fédération de lecture</a> permet de citer la note et de vérifier sa révision à la reprise.</p>
       </article>
 
       <article id="modele">
@@ -360,9 +362,43 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
         <p class="callout">Chaque événement décrit une opération. Son champ <code>text</code> contient le texte complet pour <code>replace</code>, seulement l’ajout pour <code>append</code> et le motif pour <code>archive</code>. Relisez toujours la note avant de la remplacer à partir du journal.</p>
       </article>
 
+      <article id="federation">
+        <h1>Fédération de lecture</h1>
+        <p class="lead">Deux serveurs peuvent héberger chacun une note <code>image-perimee</code> dans <code>demo</code>. Pour retrouver la bonne note et détecter une correction, le lecteur <code>mnemo-ref</code> précise le serveur d’origine et la révision consultée.</p>
+        <h2>Choisir le mode d’accès</h2>
+        <dl class="facts">
+          <dt>F1 · Accès direct</dt><dd>Chaque serveur accorde au lecteur un compte local et des droits sur les espaces choisis. Le lecteur peut interroger plusieurs serveurs par <code>POST /v1/knowledge</code>. Chacun reçoit la requête de recherche et conserve la maîtrise de ses notes.</dd>
+          <dt>F2 · Admission</dt><dd>Le site A héberge la note. Le site B parraine le lecteur. Les deux opérateurs approuvent un accord de lecture pour un espace et une durée limitée. Chacun peut le retirer seul.</dd>
+          <dt>F3 · Copie</dt><dd>Conserver une copie sur un autre site pour la consulter hors ligne reste une proposition. Les deux modes disponibles relisent la source.</dd>
+        </dl>
+        <p class="callout">Une admission F2 et un droit direct sont indépendants. Avant de passer à F2, retirez les anciens accès directs pour le même usage et vérifiez le refus sur chaque réplique, par HTTP et MCP.</p>
+
+        <h2>Reprendre une tâche après une correction</h2>
+        <ol class="steps">
+          <li><strong>Citer la source.</strong> L’agent de A utilise <code>mnemo-ref format</code> pour réunir dans une référence l’origine, l’espace, le dossier, la note et sa révision. Cette référence ne donne aucun droit d’accès.</li>
+          <li><strong>Passer le relais.</strong> Dans le pilote Matrix, l’agent transmet uniquement la référence après avoir vérifié qui peut lire le salon et son historique. Les noms eux-mêmes peuvent être privés. La même référence peut être transmise manuellement via Agora. Mnémosyne fonctionne indépendamment des deux messageries.</li>
+          <li><strong>Vérifier à la reprise.</strong> A corrige la note sans envoyer de nouveau message. L’agent de B vérifie l’origine et l’espace dans son profil, puis lance <code>mnemo-ref check</code> avec son propre accès. L’état <code>different_id</code> signale que la révision courante diffère de la citation.</li>
+          <li><strong>Revoir la décision.</strong> L’agent suspend la décision fondée sur l’ancienne version et consulte la source avec <code>mnemo-ref read</code>. Il examine le texte et l’identifiant reçus ensemble avant de poursuivre. La note peut avoir changé depuis le contrôle.</li>
+        </ol>
+        <p>Même si <code>check</code> affiche seulement un état, le processus local reçoit le texte de la note. Protégez ses entrées et sorties. En cas d’archive, de refus ou d’indisponibilité, suspendez la décision.</p>
+
+        <h2>Retirer une admission F2</h2>
+        <p>Le lecteur adresse à A ses lectures et recherches par <code>POST /v2/knowledge</code>. Pour chaque lecture et chaque page de recherche, A contrôle l’admission et consulte B par <code>POST /v2/admission/status</code>. Le lecteur ne bascule pas automatiquement vers F1.</p>
+        <p>Un retrait chez A invalide une lecture dont la transaction reste à valider. Un retrait chez B prend effet à la prochaine consultation du statut. Une lecture déjà validée peut se terminer. Le retrait est définitif pour cet accord. Une réadmission demande un nouvel accord, un nouvel accès individuel et une nouvelle confirmation du lecteur.</p>
+        <h2>Comprendre les délais et les refus</h2>
+        <p>Les trois délais partent du début de la consultation de B par A, après la file d’attente de A. A doit valider l’accord complet en moins de <strong>3 secondes</strong>. Pendant la quatrième seconde, seul un <code>403</code> explicite de B peut encore confirmer le refus. A vérifie que la décision a moins de <strong>5 secondes</strong> avant de commencer à envoyer le contenu.</p>
+        <dl class="facts">
+          <dt>403</dt><dd>A refuse l’accès. Vérifiez l’admission auprès des deux opérateurs.</dd>
+          <dt>429</dt><dd>A manque de places ou l’attente locale a expiré. Réduisez la fréquence des demandes.</dd>
+          <dt>503</dt><dd>A ne peut pas confirmer l’accès, par exemple si B est indisponible, répond trop tard ou renvoie un <code>429</code>.</dd>
+        </dl>
+        <p class="callout">Ces trois réponses F2 ont un corps vide. La fenêtre de cinq secondes borne l’âge de la décision chez A. La file d’attente, les trajets réseau et les pertes peuvent retarder la réception du <code>403</code> au-delà de cinq secondes. Un <code>429</code>, un <code>503</code> ou une expiration du délai côté client laissent le retrait à confirmer.</p>
+        <p class="source">Voir le <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/experiments/federation/CLIENT.md">guide du lecteur</a>, la <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/experiments/federation/OPERATIONS.md">procédure des deux opérateurs</a> et le <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/experiments/federation/PILOTE-MATRIX.md">pilote Matrix</a>.</p>
+      </article>
+
       <article id="api">
         <h1>API et outils MCP</h1>
-        <p class="lead">Les deux interfaces proposent les mêmes neuf opérations. HTTP utilise le champ <code>action</code>. MCP encode l’action dans le nom de l’outil <code>knowledge_*</code>.</p>
+        <p class="lead">Les interfaces <code>/v1/knowledge</code> et <code>/mcp</code> proposent les mêmes neuf opérations. HTTP utilise le champ <code>action</code>. MCP encode l’action dans le nom de l’outil <code>knowledge_*</code>.</p>
         <p>Chaque requête porte un accès Bearer et chaque opération indique <code>space</code>. Le service accepte un seul objet JSON UTF-8 de 96 000 octets au maximum. Envoyez un seul appel MCP à la fois par requête.</p>
         <section class="interactive examples">
           <h2>Comparer les requêtes</h2>
@@ -407,7 +443,7 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
           <dt>503</dt><dd>Contrôlez l’accès à FoundationDB et l’initialisation du registre des agents.</dd>
           <dt>507</dt><dd>L’espace est plein. Les lectures continuent.</dd>
         </dl>
-        <p>Pour les refus métier par MCP, consultez le message d’erreur de l’outil. Les deux interfaces appliquent les mêmes validations.</p>
+        <p>Pour les refus métier par MCP, consultez le message d’erreur de l’outil. Les deux interfaces appliquent les mêmes validations. Pour les routes <code>/v2</code>, consultez les <a href="#federation">refus de la fédération de lecture</a>.</p>
         <p class="source">Sources du contrat dans <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/handler.go">handler.go</a> et <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/service.go">service.go</a>.</p>
       </article>
 
@@ -415,7 +451,9 @@ Teste la lecture avec knowledge_index sur cet espace. Sans MCP, utilise POST /v1
         <h1>Exploitation</h1>
         <p class="lead">Le binaire Go dessert les deux interfaces clients et deux routes internes de supervision. Chaque réplique accède à la même base FoundationDB.</p>
         <h2>Délimiter les accès</h2>
-        <p>Le service écoute en HTTP sur le port <code>8080</code> dans un réseau isolé. Le proxy doit uniquement acheminer les requêtes clientes vers <code>/mcp</code> et <code>/v1/knowledge</code>. Réservez les deux routes suivantes au réseau interne, car elles ne demandent aucune authentification.</p>
+        <p>Le service écoute en HTTP sur le port <code>8080</code> dans un réseau isolé. Par défaut, le proxy achemine les requêtes clientes uniquement vers <code>/mcp</code> et <code>/v1/knowledge</code>.</p>
+        <p>Les routes de <a href="#federation">fédération F2</a> sont désactivées par défaut. Les deux opérateurs configurent explicitement <code>MNEMOSYNE_FEDERATION</code>. Réservez la route de statut aux serveurs autorisés. Suivez la <a href="https://github.com/iterion-cloud/mnemosyne/blob/main/experiments/federation/OPERATIONS.md">procédure d’activation et de restauration F2</a> pour préparer le témoin de génération indépendant de la sauvegarde et tester chaque réplique.</p>
+        <p>Réservez les deux routes suivantes au réseau interne, car elles ne demandent aucune authentification.</p>
         <dl class="facts">
           <dt>GET /readyz</dt><dd>Vérifie que la réplique peut lire la version du registre des agents dans FoundationDB. Renvoie <code>204</code> en cas de succès et <code>503</code> en cas d’indisponibilité.</dd>
           <dt>GET /metrics</dt><dd>Expose à Prometheus la taille estimée des espaces autorisés, historique compris, et la limite d’écriture via <code>mnemosyne_space_bytes</code> et <code>mnemosyne_space_limit_bytes</code>.</dd>
@@ -443,7 +481,10 @@ mnemosyne agent disable alice</code></pre>
           <table>
             <thead><tr><th>Ressource</th><th>Limite</th></tr></thead>
             <tbody>
-              <tr><td>Appels simultanés par réplique</td><td>8 par agent, 64 au total. Attente maximale de 5 secondes.</td></tr>
+              <tr><td>Appels directs par réplique</td><td>8 par agent, 64 au total. Attente maximale de 5 secondes.</td></tr>
+              <tr><td>Lectures et recherches F2 par réplique de A</td><td>112 en cours et 112 en attente, pendant 3,5 secondes au maximum en file.</td></tr>
+              <tr><td>Demandes de statut F2 par réplique de B</td><td>64 en cours et 112 en attente, pendant 150 ms au maximum en file.</td></tr>
+              <tr><td>Connexions de statut par réplique de A</td><td>224 par parrain, ouvertures en cours comprises, dont 112 inactives au maximum.</td></tr>
               <tr><td>Corps d’une requête</td><td>96 000 octets en UTF-8</td></tr>
               <tr><td>Note et motif d’archivage</td><td>12 000 octets pour la note et 1 000 pour le motif</td></tr>
               <tr><td>Espace</td><td>Environ 2 Gio avec l’historique</td></tr>
