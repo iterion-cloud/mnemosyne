@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="x-dns-prefetch-control" content="off">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha384-/RTBebmuNu2aLlEZEcqIQbTgW78Cz7P3LqhJZJyeLYAMDtBldF1MfEpMHT37qYO4'; style-src 'sha384-EkrrERBVlUe0z0kupaPJPj58pXzNkGFD+sd5gimGpXh196lbLKK7i5mbw9VF8ds0'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src data:">
+  <meta name="description" content="Rejoignez votre espace de travail avec les deux adresses fournies par votre organisation.">
+  <link rel="icon" href="data:,">
+  <title>Rejoindre votre espace · Virtual Office</title>
+  <style>
+    :root {
+      --paper: #f7f6f0; --surface: #fffefa; --ink: #162f32; --text: #415758;
+      --rule: #d3d9d2; --outline: #869592; --sea: #006453; --accent: #c7512c;
+      --soft: #d7eee1; --shadow: #e3e7df; --error: #a33020; --focus: #704ec2;
+      --apricot: #ff916a; --mint: #a0debb; --sky: #cee3f6; --sun: #f9c760;
+      --banner: #143f3c; --pale: #d1e5da;
+      font: 100%/1.5 Lato, "Segoe UI", system-ui, sans-serif;
+      color: var(--ink); background: var(--paper);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #102324; --surface: #182f30; --ink: #f6f6ed; --text: #c2d3d1;
+        --rule: #425c5a; --outline: #8ca4a2; --sea: #9ce7c7; --accent: #ff9a79;
+        --soft: #254a40; --shadow: #0b1b1b; --error: #ffaf94; --focus: #e6b7ff;
+        --apricot: #ee8766; --mint: #85d0ab; --sky: #94bed8; --sun: #f9c760;
+        --banner: #1d443e;
+      }
+    }
+    * { box-sizing: border-box }
+    [hidden] { display: none !important }
+    body, p, h1, h2, h3, ol { margin: 0 }
+    body { padding: 0 5vw 3rem }
+    header, main { max-width: 70rem; margin-inline: auto }
+    header, .brand, .privacy, .row, button, .intro, .prompt-top { display: flex; align-items: center }
+    header { padding: 1.65rem 0; justify-content: space-between; border-bottom: 1px solid var(--rule) }
+    .brand { gap: .75rem; font-size: 1.31rem; letter-spacing: -.04em; font-weight: 900 }
+    .brand svg { width: 2rem; height: 2rem }
+    .privacy { gap: .5rem; color: var(--text); font-weight: 600; font-size: .94rem }
+    .icon { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor;
+      stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+    .intro { justify-content: space-between; gap: 5%; margin: clamp(2.3rem, 5vw, 4.65rem) 0 }
+    .welcome { width: 45% }
+    .eyebrow { color: var(--sea); font-weight: 800; font-size: .81rem; text-transform: uppercase;
+      letter-spacing: .14em; display: flex; gap: .75rem; align-items: center }
+    .eyebrow::before { content: ""; height: 2px; width: 2rem; background: currentColor }
+    h1 { margin: 1rem 0 1.25rem; font: 400 clamp(3rem, 5.65vw, 4.85rem)/1 Georgia, serif;
+      letter-spacing: -.055em; text-wrap: balance }
+    h1 span { color: var(--accent) }
+    .lead { max-width: 26rem; font-size: 1.18rem; color: var(--text); text-wrap: pretty }
+    .scene { display: block; width: 95%; max-width: 27rem; margin: 1.7rem 0 0 }
+    .card { border: 1px solid var(--rule); border-radius: 1.6rem; width: 50%;
+      background: var(--surface); padding: clamp(1.45rem, 3vw, 2.45rem);
+      box-shadow: 0 5px 0 var(--shadow) }
+    h2 { font-size: 1.62rem; letter-spacing: -.035em; line-height: 1.2; text-wrap: balance }
+    .steps { list-style: none; margin-top: 1.75rem; padding: 0 }
+    .step { position: relative; padding-left: 3rem; padding-bottom: 1.8rem }
+    .step:last-child { padding-bottom: 0 }
+    .step:not(:last-child)::after { content: ""; position: absolute; width: 1px;
+      background: var(--rule); left: 1rem; top: 2.45rem; bottom: .45rem }
+    .num { position: absolute; left: 0; top: 0; display: grid; place-items: center;
+      width: 2rem; height: 2rem; font-weight: 800; font-size: .94rem; border-radius: 50%;
+      background: var(--surface); border: 1px solid var(--outline); color: var(--text) }
+    [aria-current="step"] .num { color: var(--surface); border-color: var(--sea); background: var(--sea) }
+    .done .num { color: var(--sea); border-color: var(--soft); background: var(--soft) }
+    h3 { font-size: 1.17rem; line-height: 2rem; letter-spacing: -.02em }
+    .step p { margin-top: .25rem; color: var(--text); text-wrap: pretty }
+    .row { margin-top: 1rem; gap: .625rem; flex-wrap: wrap }
+    input, button { font: inherit; margin: 0; min-height: 3rem; border-radius: .7rem }
+    input { min-width: 0; flex: 1 1 12rem; border: 1px solid var(--outline);
+      padding: .6rem .8rem; color: var(--ink); background: var(--surface); font-size: 1rem }
+    input::placeholder { opacity: 1; color: var(--text) }
+    input[aria-invalid="true"] { border-color: var(--error) }
+    #private { -webkit-text-security: disc }
+    button { cursor: pointer; border: 1px solid transparent; background: var(--sea);
+      color: var(--surface); font-weight: 800; padding: .55rem 1rem; justify-content: center;
+      gap: .55rem; flex: 1 0 auto }
+    button:hover { filter: brightness(1.1) }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
+    .quiet { font-size: .94rem; background: transparent; padding: 0 .35rem; min-height: 2.75rem;
+      color: var(--sea); text-decoration: underline; text-underline-offset: .2em; flex: none }
+    .host { font-weight: 800; color: var(--sea); overflow-wrap: anywhere }
+    .step .error { color: var(--error); margin-top: .75rem; font-weight: 600 }
+    .error:empty, .status:empty { display: none }
+    .notice { margin-top: 1.6rem; border-top: 1px solid var(--rule); padding-top: 1.1rem;
+      color: var(--text); font-size: .94rem }
+    .notice, .prompt-top { display: flex; gap: .65rem; align-items: flex-start }
+    .notice svg { margin-top: .16rem }
+    .assistant { border-radius: 1.6rem; padding: 1.9rem clamp(1.5rem, 3.2vw, 2.6rem);
+      background: var(--banner); color: white; display: grid; grid-template-columns: 2.7fr 4fr;
+      gap: 5%; align-items: center }
+    .prompt-top { align-items: center; margin-bottom: .65rem }
+    .prompt-top svg { color: #a7e8c1; width: 1.65rem; height: 1.65rem }
+    .assistant h2 { font-size: 1.45rem }
+    .assistant p { color: var(--pale) }
+    .assistant .prompt { color: white; overflow-wrap: anywhere }
+    .assistant .row { margin-top: .8rem }
+    #copy { flex: none; min-height: 2.75rem; font-size: .96rem; background: #d6f5dd; color: #153f39 }
+    #copy:focus-visible { outline-color: #ffcc78 }
+    .status { font-size: .94rem }
+    noscript p { margin-bottom: 1rem }
+    @media (max-width: 64rem) {
+      .welcome { width: 41% }
+      .card { width: 54% }
+      .assistant { grid-template-columns: 1fr 1.25fr }
+    }
+    @media (max-width: 49rem) {
+      header, main { max-width: 35rem }
+      header { padding: 1rem 0 }
+      .intro, .assistant { display: block }
+      .intro { margin: 1.8rem 0 }
+      .card, .welcome { width: auto }
+      .welcome { margin-bottom: 1.75rem }
+      h1 { font-size: clamp(2.6rem, 9.75vw, 3.45rem); margin: .75rem 0 }
+      .lead { font-size: 1.06rem }
+      .scene { display: none }
+      .assistant > div + div { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #61827b }
+    }
+    @media (max-width: 30rem) {
+      body { padding-inline: 4vw }
+      .brand { font-size: 1.08rem; gap: .45rem }
+      .brand svg { width: 1.65rem }
+      .privacy { font-size: .85rem; gap: .35rem }
+      .step { padding-left: 2.55rem; padding-bottom: 1.4rem }
+      .card, .assistant { padding: 1.25rem 1.1rem; border-radius: 1.15rem }
+      .steps { margin-top: 1.25rem }
+      .step .row button:not(.quiet) { flex-basis: 100% }
+      .step .row { gap: .5rem }
+      .assistant h2 { font-size: 1.3rem }
+    }
+    @media (forced-colors: active) {
+      [aria-current="step"] .num { outline: 2px solid Highlight }
+      button { border-color: ButtonText }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 36 36">
+        <path d="M1 4h15v14A15 15 0 0 1 1 4Z" fill="var(--sea)"/>
+        <path d="M20 4h15a15 15 0 0 1-15 14Z" fill="var(--accent)"/>
+        <path d="M1 19a15 15 0 0 1 15 15A15 15 0 0 1 1 19Z" fill="var(--accent)"/>
+        <path d="M20 34a15 15 0 0 1 15-15 15 15 0 0 1-15 15Z" fill="var(--sea)"/>
+      </svg>
+      Virtual Office
+    </div>
+    <p class="privacy">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+      Page publique
+    </p>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="welcome">
+        <p class="eyebrow">Guide de démarrage</p>
+        <h1>Rejoindre<br> votre espace<span>.</span></h1>
+        <p class="lead">Demandez à votre organisation l’adresse de son serveur et votre lien privé. Vous y trouverez les salons, la mémoire partagée et les outils auxquels vous avez accès.</p>
+        <svg class="scene" aria-hidden="true" viewBox="0 0 476 198" fill="none" stroke="var(--ink)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 163h445M306 173h53M401 173h19M64 174h55" opacity=".5"/>
+          <path d="M180 163V58a51 51 0 0 1 102 0v105Z" fill="var(--sky)"/>
+          <path d="M190 163V59a41 41 0 0 1 82 0v104Z" fill="var(--paper)"/>
+          <circle cx="245" cy="65" r="16" stroke="none" fill="var(--sun)"/>
+          <path d="M191 108q19-22 41-6t40-14v75h-81Z" stroke="none" fill="var(--soft)"/>
+          <path d="M190 105q19-19 42-3t40-14M190 127q35 13 54-4t28-9"/>
+          <path d="M190 163V59q1-25 16-33L155 47q-17 8-17 33v107Z" fill="var(--mint)"/>
+          <path d="M149 147V83q0-20 11-27l19-9v87Zm0 10 30-13v12l-30 14Z"/>
+          <circle cx="151" cy="119" r="4" fill="var(--ink)"/>
+          <path d="M190 163h82l55 28H210" fill="var(--sun)" stroke="none"/>
+          <path d="M187 163h85l55 28h-68M190 163l20 27M222 182h31"/>
+          <path d="M40 143c15-46 67-10 54-50-8-26-42 5 1 7 11 1 22-4 33-10M304 78q34 3 35 33c1 24 15 26 44 14" stroke-dasharray="4 7"/>
+          <g transform="translate(24 43) rotate(-12 36 23)">
+            <rect width="72" height="46" rx="5" fill="var(--apricot)"/>
+            <path d="m2 44 26-23m42 23L44 21M2 3l34 25L70 3"/>
+          </g>
+          <g transform="translate(325 27)">
+            <path d="M0 11Q0 0 11 0h66q11 0 11 11v30q0 11-11 11H39L18 68V52h-7Q0 52 0 41Z" fill="var(--mint)"/>
+            <path d="M19 18h50M19 33h26"/>
+          </g>
+          <path d="M400 135q-39-21-26-35 3-4 11 3 14 12 15 32Zm5-1q-11-40 7-49 14 4 2 32Zm6 1q26-40 35-25 4 13-35 25Z" fill="var(--mint)"/>
+          <path d="m381 134 8 29h32l8-29Z" fill="var(--apricot)"/>
+          <path d="M388 143h22M113 15v20m-10-10h20M298 26v14m-7-7h14M446 56v17m-8-8h16"/>
+        </svg>
+      </div>
+
+      <section class="card" aria-labelledby="guide">
+        <h2 id="guide">Ouvrir mon guide privé</h2>
+        <ol class="steps" role="list">
+          <li class="step" id="step-one">
+            <span class="num" aria-hidden="true">1</span>
+            <h3 id="server-title">Adresse du serveur</h3>
+            <p id="server-help">Saisissez uniquement <strong>https://</strong> et le nom de domaine, sans chemin.</p>
+            <div id="origin-group" hidden>
+              <div class="row">
+                <input id="server" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="https://" aria-labelledby="server-title" aria-describedby="server-help server-error">
+                <button id="next" type="button">Continuer <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+              </div>
+              <p role="alert" class="error" id="server-error"></p>
+            </div>
+            <div id="confirmed" class="row" hidden>
+              <span class="host" id="hostname"></span>
+              <button type="button" class="quiet" id="reset">Modifier le serveur</button>
+            </div>
+          </li>
+          <li class="step" id="step-two">
+            <span class="num" aria-hidden="true">2</span>
+            <h3 id="private-title">Lien privé</h3>
+            <p id="private-help">Utilisez le lien HTTPS complet fourni par votre organisation, sur ce même serveur.</p>
+            <div id="link-group" hidden>
+              <div class="row">
+                <input id="private" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Collez votre lien ici" aria-labelledby="private-title" aria-describedby="private-help link-error">
+                <button id="verify" type="button">Vérifier le lien</button>
+              </div>
+              <p role="alert" class="error" id="link-error"></p>
+            </div>
+            <div id="destination" hidden>
+              <p tabindex="-1" id="confirm-target">Vous allez quitter cette page et ouvrir votre guide sur <strong class="host" id="target"></strong>.</p>
+              <div class="row">
+                <button type="button" id="open" aria-describedby="target">Ouvrir sur le serveur <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+                <button type="button" id="cancel" class="quiet">Effacer</button>
+              </div>
+            </div>
+          </li>
+          <li class="step">
+            <span class="num" aria-hidden="true">3</span>
+            <h3>Sur votre serveur</h3>
+            <p>Connectez-vous au serveur dans un autre onglet et vérifiez l’équipe active avant de lire l’index des salons. Revenez ici pour ouvrir votre lien. Approuvez les changements sur votre poste avant toute installation.</p>
+          </li>
+        </ol>
+        <div class="notice">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
+          <p>Le contrôle des adresses se fait ici, dans votre navigateur. Le lien seul ne donne aucun droit.</p>
+        </div>
+        <p role="status" id="timeout" class="status"></p>
+      </section>
+    </div>
+    <aside class="assistant" aria-labelledby="assistant-title">
+      <div>
+        <div class="prompt-top">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
+          <h2 id="assistant-title">Avec votre assistant</h2>
+        </div>
+        <p>Partagez uniquement cette page publique. Gardez le lien privé, vos codes et vos mots de passe hors de la conversation.</p>
+      </div>
+      <div>
+        <noscript><p>Ajoutez l’adresse publique de cette page, sans paramètre ni fragment, au message suivant.</p></noscript>
+        <p class="prompt" id="prompt">Guide-moi pour rejoindre mon espace<span id="public-page"></span>. Demande-moi quel serveur utiliser, puis laisse-moi saisir mon lien privé et me connecter dans mon navigateur. Attends mon accord avant de configurer mon projet.</p>
+        <div class="row" id="copy-group" hidden>
+          <button type="button" id="copy">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-1-2-1H5q-2 0-2 2v8q0 2 2 2h1"/></svg>
+            Copier le message
+          </button>
+          <p role="status" id="copy-status" class="status"></p>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <script>
+    (() => {
+      "use strict";
+      if (window.self !== window.top) return;
+      const byId = id => document.getElementById(id);
+      const server = byId("server");
+      const privateLink = byId("private");
+      let origin = "";
+      let destination = "";
+      let timer, copyTimer;
+      let copyVersion = 0;
+
+      function clearCopy() {
+        clearTimeout(copyTimer);
+        copyVersion++;
+        byId("copy-status").textContent = "";
+      }
+      document.addEventListener("visibilitychange", clearCopy);
+      document.addEventListener("input", clearCopy);
+
+      // Check the raw input before the URL parser can silently normalise it.
+      function parse(value, isLink) {
+        if (value.length > 2048 || /[^\x21-\x7e]/.test(value)) return null;
+        const parts = /^https:\/\/([a-z0-9.-]+)(?::443)?(\/[^?]*)?(\?.*)?$/i.exec(value);
+        if (!parts || parts[1].length > 253) return null;
+        const labels = parts[1].toLowerCase().split(".");
+        if (labels.length < 2 || !/^[a-z]{2,63}$/.test(labels.at(-1))) return null;
+        if (labels.some(s => s.startsWith("xn--") ||
+            !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) return null;
+        const path = parts[2] || "/";
+        const query = parts[3] || "";
+        if (isLink) {
+          if (query && query !== "?tab=memory" &&
+              !/^\?visibility=org&name=[a-z0-9-]{1,63}&path=index\.md$/.test(query)) return null;
+          if (path === "/" && !query) return null;
+          if (path !== "/" && !/^\/[a-z0-9._~-]+(?:\/[a-z0-9._~-]+)*\/?$/i.test(path) ||
+              path.split("/").some(part => part === "." || part === "..")) return null;
+        } else if (path !== "/" || query) return null;
+        try {
+          const url = new URL(value);
+          if (url.hostname !== labels.join(".") || url.pathname !== path ||
+              url.protocol !== "https:" || url.port || url.search !== query || url.hash ||
+              url.username || url.password) return null;
+          return url;
+        } catch { return null; }
+      }
+
+      function error(field, name, message) {
+        field.value = "";
+        field.setAttribute("aria-invalid", "true");
+        byId(name).textContent = message;
+        field.focus();
+      }
+
+      function reset(focus) {
+        clearCopy();
+        clearTimeout(timer);
+        origin = destination = "";
+        server.value = privateLink.value = "";
+        server.removeAttribute("aria-invalid");
+        privateLink.removeAttribute("aria-invalid");
+        for (const id of ["server-error", "link-error", "hostname", "target", "timeout"]) {
+          byId(id).textContent = "";
+        }
+        byId("origin-group").hidden = false;
+        byId("server-help").hidden = false;
+        byId("private-help").hidden = false;
+        for (const id of ["confirmed", "link-group", "destination"]) byId(id).hidden = true;
+        byId("step-one").setAttribute("aria-current", "step");
+        byId("step-one").classList.remove("done");
+        byId("step-two").removeAttribute("aria-current");
+        if (focus) server.focus();
+      }
+
+      function expire() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const focus = document.activeElement.closest(".steps");
+          reset(Boolean(focus));
+          byId("timeout").textContent = "Adresses effacées après deux minutes d’inactivité.";
+        }, 120000);
+      }
+
+      function confirmServer() {
+        const url = parse(server.value, false);
+        if (!url) {
+          error(server, "server-error", "Indiquez le domaine complet en HTTPS, sans chemin ni autre port que 443.");
+          return;
+        }
+        if (url.origin === location.origin) {
+          error(server, "server-error", "C’est le site du guide public. Saisissez le serveur de votre organisation.");
+          return;
+        }
+        origin = url.origin;
+        server.value = "";
+        byId("hostname").textContent = url.hostname;
+        byId("origin-group").hidden = byId("server-help").hidden = true;
+        byId("confirmed").hidden = byId("link-group").hidden = false;
+        byId("step-one").removeAttribute("aria-current");
+        byId("step-one").classList.add("done");
+        byId("step-two").setAttribute("aria-current", "step");
+        privateLink.focus();
+        expire();
+      }
+
+      function verifyLink() {
+        const url = parse(privateLink.value, true);
+        privateLink.value = "";
+        if (!url || url.origin !== origin || url.origin === location.origin) {
+          error(privateLink, "link-error", "Vérifiez le domaine et le format du lien privé. Utilisez l’adresse HTTPS d’origine, sans ajout ni fragment.");
+          return;
+        }
+        destination = url.href;
+        byId("target").textContent = url.hostname;
+        byId("link-group").hidden = byId("private-help").hidden = true;
+        byId("destination").hidden = false;
+        byId("confirm-target").focus();
+        expire();
+      }
+
+      for (const [field, run, alert] of [[server, confirmServer, "server-error"],
+                                        [privateLink, verifyLink, "link-error"]]) {
+        field.addEventListener("keydown", event => {
+          if (event.key === "Enter" && !event.repeat && !event.isComposing) {
+            event.preventDefault();
+            run();
+          }
+        });
+        field.addEventListener("input", () => {
+          field.removeAttribute("aria-invalid");
+          byId(alert).textContent = byId("timeout").textContent = "";
+          expire();
+        });
+      }
+      byId("next").addEventListener("click", confirmServer);
+      byId("verify").addEventListener("click", verifyLink);
+      byId("open").addEventListener("click", event => {
+        if (!event.isTrusted || !destination) return;
+        const address = destination;
+        reset(false);
+        window.location.assign(address);
+      });
+      for (const id of ["cancel", "reset"]) {
+        byId(id).addEventListener("click", () => reset(true));
+      }
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape") reset(true);
+      });
+      window.addEventListener("pagehide", () => reset(false));
+      window.addEventListener("pageshow", () => reset(false));
+      reset(false);
+
+      // Share the public guide only, never a query, fragment or private path.
+      const path = location.pathname;
+      if (/^\/(?:[a-z0-9_-]+\/)?onboarding\/(?:index\.html)?$/i.test(path) &&
+          ["http:", "https:"].includes(location.protocol)) {
+        const guide = location.origin + path.replace(/index\.html$/i, "");
+        byId("public-page").textContent = " depuis " + guide;
+        const prompt = byId("prompt").textContent;
+        byId("copy-group").hidden = false;
+        byId("copy").addEventListener("click", async () => {
+          clearCopy();
+          const version = copyVersion;
+          try {
+            await navigator.clipboard.writeText(prompt);
+            if (version !== copyVersion) return;
+            byId("copy-status").textContent = "Message copié.";
+            copyTimer = setTimeout(clearCopy, 3500);
+          } catch {
+            if (version !== copyVersion) return;
+            const range = document.createRange();
+            range.selectNodeContents(byId("prompt"));
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+            byId("copy-status").textContent = "Copie automatique indisponible. Sélectionnez et copiez le message ci-dessus.";
+            copyTimer = setTimeout(clearCopy, 7000);
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
