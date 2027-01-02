@@ -15,7 +15,7 @@ const (
 )
 
 // Decode accepts one object. dst must point to a struct with explicit lowercase
-// JSON tags. Fields may be strings, structs, pointers to either, or slices.
+// JSON tags. Fields may be strings, structs, pointers to either, int64 or slices.
 // Each array may contain up to 256 items, with at most 16 nested containers.
 // Missing fields are zeroed. On failure dst is unchanged.
 func Decode(data []byte, dst any) bool {
@@ -25,6 +25,7 @@ func Decode(data []byte, dst any) bool {
 	}
 	v := reflect.New(p.Elem().Type()).Elem()
 	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
 	if !read(d, v, 0) || len(bytes.Trim(data[d.InputOffset():], " \t\r\n")) != 0 {
 		return false
 	}
@@ -56,6 +57,18 @@ func read(d *json.Decoder, v reflect.Value, depth int) bool {
 			return false
 		}
 		v.SetString(s)
+		return true
+	}
+	if v.Kind() == reflect.Int64 {
+		n, ok := token.(json.Number)
+		if !ok {
+			return false
+		}
+		i, err := n.Int64()
+		if err != nil {
+			return false
+		}
+		v.SetInt(i)
 		return true
 	}
 	if depth >= maxDepth {

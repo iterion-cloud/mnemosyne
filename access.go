@@ -4,7 +4,9 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Separate from kb2/ so that neither exports nor space quotas include the registry.
@@ -79,7 +81,67 @@ func (p principal) verify(tx Tx) error {
 
 func grantRoot(id string) string { return grantPrefix + id + "/" }
 
+// A leased grant and its inverse membership carry the same exclusive
+// deadline. Never persist a plain read for a lease: an older server must
+// not interpret a temporary right as a permanent one.
+func leaseActive(value string, now int64) (bool, error) {
+	raw, ok := strings.CutPrefix(value, "read@")
+	until, err := strconv.ParseInt(raw, 10, 64)
+	if !ok || err != nil || until <= 0 || raw != strconv.FormatInt(until, 10) {
+		return false, registryUnavailable
+	}
+	return now < until, nil
+}
+
+// One agent, one transaction attempt. Only plain reads need the management
+// lookup. Reuse its result across grant pages, never across retries.
+type grantReader struct {
+	tx               Tx
+	id               string
+	checked, managed bool
+}
+
+// Before leases, the pilot stored automatic reads as plain roles. Such
+// entries have no proof of freshness. Only an explicit manual decision on
+// a managed identity survives without a deadline.
+func (g *grantReader) permanent(space string) (bool, error) {
+	if !g.checked {
+		managed, err := g.tx.Get(managedPrefix + g.id)
+		if err != nil {
+			return false, err
+		}
+		g.checked, g.managed = true, managed != nil
+	}
+	if !g.managed {
+		return true, nil
+	}
+	override, err := g.tx.Get(manualPrefix + g.id + "/" + space)
+	if err != nil {
+		return false, err
+	}
+	return string(override) == "read" || string(override) == "write", nil
+}
+
+func (g *grantReader) role(space, stored string, now int64) (string, error) {
+	if stored == "write" {
+		return stored, nil
+	}
+	var active bool
+	var err error
+	if stored == "read" {
+		active, err = g.permanent(space)
+	} else {
+		active, err = leaseActive(stored, now)
+	}
+	if err != nil || !active {
+		return "", err
+	}
+	return "read", nil
+}
+
 func grants(tx Tx, id string) (Actor, error) {
+	now := time.Now().Unix()
+	reader := grantReader{tx: tx, id: id}
 	a := Actor{id, make(map[string]string)}
 	prefix := grantRoot(id)
 	begin, end := subtree(prefix, "")
@@ -90,16 +152,21 @@ func grants(tx Tx, id string) (Actor, error) {
 		}
 		for _, row := range rows {
 			space := strings.TrimPrefix(row.Key, prefix)
-			role := string(row.Value)
-			if !name.MatchString(space) || (role != "read" && role != "write") {
+			if !name.MatchString(space) {
 				return Actor{}, registryUnavailable
 			}
-			a.Spaces[space] = role
-			begin = row.Key + "\x00"
+			role, err := reader.role(space, string(row.Value), now)
+			if err != nil {
+				return Actor{}, err
+			}
+			if role != "" {
+				a.Spaces[space] = role
+			}
 		}
 		if len(rows) < 256 {
 			return a, nil
 		}
+		begin = rows[len(rows)-1].Key + "\x00"
 	}
 }
 
@@ -127,7 +194,16 @@ func authorize(tx Tx, p principal, space string) (Actor, error) {
 			return Actor{}, err
 		}
 		if role != nil {
-			return Actor{p.ID, map[string]string{space: string(role)}}, nil
+			// Recheck the deadline on every retry, even when no registry
+			// key has changed since the previous transaction attempt.
+			reader := grantReader{tx: tx, id: p.ID}
+			current, err := reader.role(space, string(role), time.Now().Unix())
+			if err != nil {
+				return Actor{}, err
+			}
+			if current != "" {
+				return Actor{p.ID, map[string]string{space: current}}, nil
+			}
 		}
 	}
 	a, err := grants(tx, p.ID)

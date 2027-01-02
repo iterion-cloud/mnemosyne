@@ -164,9 +164,30 @@ Each line is a separate operation. A new agent starts with no grants. `write` in
 
 Every replica checks the credential and the requested grant in the note transaction, including on retries. New requests see committed changes without a signal or restart. A read already in progress may finish. Reconnect MCP clients to refresh the displayed guide. On SIGTERM a replica serves for 5 more seconds, then finishes open requests for up to 20 seconds.
 
+### Automatic read grants
+
+A trusted private operator can reconcile an agent's read access from independent sources such as channels or teams. The operator must verify the owner, current membership, consent and the approved selection of spaces before each grant or renewal. Use a new agent ID and a stable source ID. This command has no public HTTP or MCP endpoint.
+
+`mnemosyne onboarding --file -` accepts one JSON object on private standard input, up to 16 KiB. An absolute private file is also supported. Only `lease_until` is optional.
+
+| Fields | Meaning |
+|---|---|
+| `op`, `id`, `owner`, `project`, `source` | Globally unique operation ID, agent ID, owner ID, project ID and stable source ID. Same syntax as space names |
+| `digest` | The agent credential digest in the registry format above, exactly 64 hexadecimal digits |
+| `revision`, `generation` | Positive integers per agent and source. The approved revision cannot decrease and the observation generation must increase |
+| `expires` | Exclusive deadline for accepting the request, in Unix seconds. At first acceptance it must be in the future and at most 600 seconds ahead |
+| `lease_until` | Exclusive read deadline in Unix seconds, strictly in the future at first acceptance and no later than `expires`. Defaults to `expires` for grants. Omit for withdrawals |
+| `spaces` | Complete list of at most 64 distinct spaces for this source. An empty array withdraws its contribution |
+
+The first request binds a fresh agent to one owner and project. A manual or migrated ID cannot be taken over. Each operation records the source snapshot, effective read grants and audit in one registry transaction. Repeating the same decoded request returns `OK` even after expiry or revocation and changes nothing. Reusing the operation ID with different fields fails. An acknowledgement never certifies current access. Check the effective rights again. Operation IDs, withdrawal generations and historical source records have no automatic expiry.
+
+**Update every replica and the private CLI before enabling onboarding.** Keep the operator and server clocks synchronised. For each space, the latest deadline among remaining sources wins. Each transaction attempt checks the server clock. Expired contributions cease to authorise requests and disappear from discovery, agent listings and space metrics even if their records remain. Legacy automatic reads without deadlines require a fresh confirmation. An explicit `grant` or `revoke` on a managed agent takes precedence over all automatic contributions, even when the effective role was already the same. A subsequent manual grant can reopen access. Withdrawing one source preserves other sources and manual grants. The last withdrawal does not disable the identity. Record later withdrawals and manual decisions independently for recovery.
+
 ### Recovery and tests
 
-Native backups include the access registry. Restore in isolation, then reapply any subsequent rotations, disables and revocations from a separate protected change record before reopening traffic. If that record is incomplete, keep the restored database isolated until all access has been reconciled. The in-database audit goes back to the snapshot too. If federation was configured, follow the [additional recovery procedure](experiments/federation/OPERATIONS.md#restaurer-un-site) before reopening any traffic. Application `export` contains only note events. `bash recovery.sh` exercises native restore of a database aged by 90 days, including credential continuity, a disabled agent, admission invalidation, history, replay and new changes.
+Native backups include the access registry. Restore in isolation, then reapply any subsequent rotations, disables and revocations from a separate protected change record before reopening traffic. If that record is incomplete, keep the restored database isolated until all access has been reconciled. The in-database audit goes back to the snapshot too. If federation was configured, follow the [additional recovery procedure](experiments/federation/OPERATIONS.md#restaurer-un-site) before reopening any traffic. Application `export` contains only note events.
+
+`bash recovery.sh` exercises native restore of a database aged by 90 days, including credential continuity, a disabled agent, admission invalidation, expired onboarding reads, history, replay and new changes. On Linux, `bash recovery.sh --tmpfs` puts both disposable databases in memory with a limit of 4 GiB each. Stopping either container discards its database.
 
 The local Compose fixture has no published ports. With the isolated `mnemosyne-pilot-641a` FoundationDB fixture already configured and running, build `tests app`, run `tests` with `--no-deps`, then run `bash smoke.sh` from this directory. The network test creates disposable identities, writes to a unique synthetic space and checks changes on two live replicas. Never point it at a shared deployment.
 

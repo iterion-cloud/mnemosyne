@@ -18,6 +18,7 @@ import (
 const AdminUsage = `mnemosyne                         serve HTTP and MCP
 mnemosyne init                    initialize an empty access registry
 mnemosyne migrate --agents-file PATH
+mnemosyne onboarding --file PATH  reconcile one source (private absolute path or -)
 mnemosyne agent list [--after ID] print a private JSON page of agents and grants
 mnemosyne agent add ID --digest-file PATH
 mnemosyne agent rotate ID --digest-file PATH
@@ -42,14 +43,19 @@ func (e adminError) Error() string { return string(e) }
 var errUnchanged = errors.New("access already in requested state")
 
 type change struct {
-	Op       string
-	At       time.Time
-	Operator string
-	Action   string
-	ID       string `json:",omitempty"`
-	Space    string `json:",omitempty"`
-	Role     string `json:",omitempty"`
-	Imported int    `json:",omitempty"`
+	Op         string
+	At         time.Time
+	Operator   string
+	Action     string
+	ID         string `json:",omitempty"`
+	Space      string `json:",omitempty"`
+	Role       string `json:",omitempty"`
+	Imported   int    `json:",omitempty"`
+	Request    string `json:",omitempty"`
+	Source     string `json:",omitempty"`
+	Revision   int64  `json:",omitempty"`
+	Generation int64  `json:",omitempty"`
+	LeaseUntil int64  `json:",omitempty"`
 }
 
 // RunAdmin is the error-only interface used by programmatic callers.
@@ -188,6 +194,8 @@ func (c change) run(db Store, args []string, stdin io.Reader) error {
 	switch {
 	case len(args) > 0 && args[0] == "federation":
 		return c.federation(db, args[1:], stdin)
+	case len(args) == 3 && args[0] == "onboarding" && args[1] == "--file":
+		return c.onboard(db, args[2], stdin)
 	case len(args) == 1 && args[0] == "init":
 		return c.bootstrap(db, nil, nil)
 	case len(args) == 3 && args[0] == "migrate" && args[1] == "--agents-file":
@@ -362,7 +370,11 @@ func (c change) apply(tx Tx, digest [32]byte) error {
 		if err != nil {
 			return err
 		}
-		if string(old) == c.Role {
+		pinned, err := c.pinManual(tx)
+		if err != nil {
+			return err
+		}
+		if !pinned && string(old) == c.Role {
 			return errUnchanged
 		}
 		setRole(tx, c.ID, c.Space, c.Role)

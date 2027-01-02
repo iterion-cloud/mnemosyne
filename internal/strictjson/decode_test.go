@@ -3,6 +3,7 @@ package strictjson
 import (
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -36,6 +37,22 @@ func TestDecode(t *testing.T) {
 	}
 	if !Decode([]byte("{}\r\n\t "), &got) || !reflect.DeepEqual(got, input{}) {
 		t.Fatal("absent fields retained previous values")
+	}
+}
+
+func TestInteger(t *testing.T) {
+	var out struct {
+		N int64 `json:"n"`
+	}
+	for _, n := range []int64{-1 << 63, 0, 9007199254740993, 1<<63 - 1} {
+		if !Decode([]byte(`{"n":`+strconv.FormatInt(n, 10)+`}`), &out) || out.N != n {
+			t.Fatal("integer changed")
+		}
+	}
+	for _, n := range []string{`"1"`, "true", "null", "-9223372036854775809", "9223372036854775808", "1.0", "1e2", "+2", "02", "[]", "{}"} {
+		if Decode([]byte(`{"n":`+n+`}`), &out) || out.N != 1<<63-1 {
+			t.Fatal("invalid integer accepted or applied")
+		}
 	}
 }
 

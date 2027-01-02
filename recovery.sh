@@ -1,14 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
+if [[ $# -gt 1 || ( $# -eq 1 && $1 != --tmpfs ) ]]; then
+    printf 'usage: bash recovery.sh [--tmpfs]\n' >&2
+    exit 2
+fi
 project=drill-$(python3 -I -c 'import uuid; print(uuid.uuid4().hex)')
 stack(){ docker compose -p "$project" "$@"; }
 stack build tests
-stack up -d fdb
+mounts=()
+if [[ ${1:-} == --tmpfs ]]; then
+    mounts=(--tmpfs "/var/fdb/data:size=4g,mode=0755")
+    stack -f compose.yaml -f - up -d fdb <<'YAML'
+services:
+  fdb:
+    tmpfs:
+      - /var/fdb/data:size=4g,mode=0755
+YAML
+else
+    stack up -d fdb
+fi
 source_id=$(stack ps -q fdb)
 trap 'docker stop "$source_id" ${target_id:+"$target_id"}' EXIT
 image=$(docker inspect --format '{{.Image}}' "$source_id")
-target_id=$(docker run -d --network "${project}_default" --network-alias target "$image")
+target_id=$(docker run -d "${mounts[@]}" --network "${project}_default" --network-alias target "$image")
 for id in "$source_id" "$target_id"; do
+ if (( ${#mounts[@]} )); then
+    docker exec "$id" df -T /var/fdb/data | awk 'NR == 2 && $2 == "tmpfs" {ok=1} END {exit !ok}'
+ fi
  docker exec "$id" fdbcli --timeout 30 --exec 'configure new single ssd'
  docker exec -d "$id" backup_agent -C /var/fdb/fdb.cluster
  done

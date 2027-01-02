@@ -1,13 +1,17 @@
 package mnemosyne
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRecovery(t *testing.T) {
@@ -96,6 +100,7 @@ func TestRecovery(t *testing.T) {
 		t.Fatal("invalid history")
 	}
 	recoveryAdmission(t, db, phase, h.Events[0].At)
+	recoveryOnboarding(t, db, phase)
 	current := call("read", "", "", "").Current
 	if current.Text != "knowledge base" || current.ID != h.Events[1].ID {
 		t.Fatal("wrong snapshot")
@@ -116,4 +121,92 @@ func TestRecovery(t *testing.T) {
 			t.Fatal("lost post-restore change")
 		}
 	}
+}
+
+func recoveryOnboarding(t *testing.T, db Store, phase string) {
+	t.Helper()
+	const token = "drill-onboarding"
+	// Keep the fixture clock independent of note writes and earlier drills.
+	// Restore its original value to replay exactly the same requests.
+	const clockKey = "drill/onboarding-start"
+	start := time.Now().Unix()
+	if err := db.Update(func(tx Tx) error {
+		if phase == "seed" {
+			tx.Put(clockKey, pack(start))
+			return nil
+		}
+		data, err := tx.Get(clockKey)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(data, &start)
+	}); err != nil || start <= 0 || start > time.Now().Unix() {
+		t.Fatal("invalid recovery fixture time")
+	}
+	channel := onboardingRequest{
+		Op: "enrol", ID: "reader", Digest: testDigest(token), Owner: "owner", Project: "project",
+		Source: "channel", Revision: 1, Generation: 1, Expires: start + 300,
+		Spaces: []string{"shared", "blocked"},
+	}
+	team := channel
+	team.Op, team.Source, team.Spaces = "join", "team", []string{"shared"}
+	short := channel
+	short.Op, short.Source, short.Spaces = "temporary", "temporary", []string{"temporary"}
+	short.LeaseUntil = start + 10
+	apply := func(req onboardingRequest) {
+		t.Helper()
+		if err := RunAdmin(db, []string{"onboarding", "--file", "-"}, bytes.NewReader(pack(req))); err != nil {
+			t.Fatal("onboarding failed during recovery")
+		}
+	}
+	check := func(shared, temporary bool) {
+		t.Helper()
+		s := Service{DB: db}
+		p := principal{ID: channel.ID, digest: sha256.Sum256([]byte(token))}
+		before := time.Now().Unix()
+		a, err := s.actor(p)
+		after := time.Now().Unix()
+		if err == nil && ((shared && before < team.Expires && after >= team.Expires) ||
+			(temporary && before < short.LeaseUntil && after >= short.LeaseUntil)) {
+			// The first read could have used either side of the boundary.
+			before = time.Now().Unix()
+			a, err = s.actor(p)
+		}
+		want := map[string]string{}
+		if shared && before < team.Expires {
+			want["shared"] = "read"
+		}
+		if temporary && before < short.LeaseUntil {
+			want["temporary"] = "read"
+		}
+		if err != nil || !maps.Equal(a.Spaces, want) {
+			t.Fatal("unexpected onboarding rights during recovery")
+		}
+	}
+	if phase == "seed" {
+		apply(channel)
+		apply(team)
+		apply(short)
+		if err := RunAdmin(db, []string{"revoke", channel.ID, "blocked"}, nil); err != nil {
+			t.Fatal("cannot revoke onboarding access")
+		}
+		check(true, true)
+		return
+	}
+	// Restoration and exact replay must preserve the original deadline.
+	time.Sleep(time.Until(time.Unix(short.LeaseUntil, 0)))
+	check(true, false)
+	apply(short)
+	apply(channel)
+	check(true, false)
+	channel.Op, channel.Generation, channel.Spaces = "leave", 2, []string{}
+	channel.Expires = time.Now().Unix() + 300
+	apply(channel)
+	check(true, false) // The team is now the sole source.
+	channel.Op, channel.Generation, channel.Spaces = "rejoin", 3, []string{"blocked"}
+	apply(channel)
+	check(true, false)
+	team.Op, team.Generation, team.Spaces, team.Expires = "remove", 2, []string{}, channel.Expires
+	apply(team)
+	check(false, false)
 }
