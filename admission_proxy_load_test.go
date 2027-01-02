@@ -283,7 +283,7 @@ func monitorAdmissions(t *testing.T, nodes []*timingPair, requireSaturation bool
 			o := stats[i]
 			admitted := node.queue.admitted.Load() - o.initial
 			t.Logf("F2_LB_OCCUPANCY origin=%d samples=%d saturated=%d peak_active=%d peak_wait=%d peak_total=%d admitted=%d", i, samples, o.saturated, o.peakActive, o.peakWait, o.peakTotal, admitted)
-			if samples == 0 || admitted == 0 || o.peakActive > 96 || o.peakWait > 48 || o.peakTotal > 144 || (requireSaturation && o.saturated == 0) {
+			if samples == 0 || admitted == 0 || o.peakActive > 112 || o.peakWait > 112 || o.peakTotal > 224 || (requireSaturation && o.saturated == 0) {
 				t.Errorf("unexpected admission occupancy on A%d", i)
 			}
 		}

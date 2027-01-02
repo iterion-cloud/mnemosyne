@@ -50,7 +50,7 @@ func TestAdmissionGateWaitLimit(t *testing.T) {
 		if time.Since(start) != 3500*time.Millisecond || x.calls.Load() != 0 {
 			t.Fatal("queue expiration changed or started a sponsor check")
 		}
-		checkRouteGate(t, gate, 96, 0)
+		checkRouteGate(t, gate, 112, 0)
 	})
 }
 
@@ -141,7 +141,8 @@ func TestAdmissionGateReadSearchFIFO(t *testing.T) {
 		h := x.a.handlerWithGate(gate)
 		occupyRouteGate(t, gate)
 		actions := []Input{f2Read(), {Action: "search", Space: x.g.Space, Query: "sample"}}
-		order := make(chan int, 50)
+		const pending = 112
+		order := make(chan int, pending+2)
 		query := func(i int) *httptest.ResponseRecorder {
 			traced := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				r.Body = &gateRouteBody{r.Body, i, order}
@@ -150,25 +151,25 @@ func TestAdmissionGateReadSearchFIFO(t *testing.T) {
 			return queryF2(traced, x.g, "visit", actions[i%2])
 		}
 		var group sync.WaitGroup
-		for i := range 48 {
+		for i := range pending {
 			group.Go(func() { checkGateSuccess(t, actions[i%2], query(i), revision) })
 			synctest.Wait()
-			checkRouteGate(t, gate, 96, i+1)
+			checkRouteGate(t, gate, 112, i+1)
 		}
 		start := time.Now()
-		checkGateRefusal(t, query(48), 429)
-		checkGateRefusal(t, query(49), 429)
+		checkGateRefusal(t, query(pending), 429)
+		checkGateRefusal(t, query(pending+1), 429)
 		if time.Since(start) != 0 || len(order) != 0 || x.calls.Load() != 0 {
 			t.Fatal("overflow waited or a pending request started work")
 		}
 		// A single available slot passes from read to search to read.
 		gate.release()
 		group.Wait()
-		checkRouteGate(t, gate, 95, 0)
-		if len(order) != 48 || x.calls.Load() != 48 {
+		checkRouteGate(t, gate, 111, 0)
+		if len(order) != pending || x.calls.Load() != pending {
 			t.Fatalf("body reads=%d sponsor calls=%d", len(order), x.calls.Load())
 		}
-		for i := range 48 {
+		for i := range pending {
 			if got := <-order; got != i {
 				t.Fatalf("entry %d served request %d", i, got)
 			}
@@ -203,7 +204,7 @@ func TestAdmissionGateMixedWithdrawalAndRollback(t *testing.T) {
 					pending := make(chan *httptest.ResponseRecorder, 1)
 					go func() { pending <- request(queued) }()
 					synctest.Wait()
-					checkRouteGate(t, current, 96, 1)
+					checkRouteGate(t, current, 112, 1)
 					start := time.Now()
 					checkGateRefusal(t, request(immediate), 429)
 					if time.Since(start) != 0 || checks.Load() != 2 || commits.Load() != 2 || x.calls.Load() != 2 {
@@ -212,7 +213,7 @@ func TestAdmissionGateMixedWithdrawalAndRollback(t *testing.T) {
 					old.release()
 					time.Sleep(3 * time.Second)
 					f2Admin(t, withdraw, "", "federation", "withdraw", x.g.ID)
-					checkRouteGate(t, current, 96, 1)
+					checkRouteGate(t, current, 112, 1)
 					current.release()
 					expectedCalls := int32(2)
 					denied := func(w *httptest.ResponseRecorder) {
@@ -224,13 +225,13 @@ func TestAdmissionGateMixedWithdrawalAndRollback(t *testing.T) {
 						}
 					}
 					denied(<-pending)
-					checkRouteGate(t, current, 95, 0)
+					checkRouteGate(t, current, 111, 0)
 
 					// Both existing replicas see the withdrawal. Replacing the
 					// queuing replica restores the old overload policy only.
 					denied(request(immediate))
 					denied(request(queued))
-					previous := &admissionGate{maxActive: 64, maxWaiting: 80}
+					previous := &admissionGate{maxActive: 64, maxWaiting: 80, maxWait: admissionWait}
 					prior := x.a.handlerWithGate(previous)
 					occupyRouteGate(t, previous)
 					go func() { pending <- request(prior) }()

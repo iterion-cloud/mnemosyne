@@ -15,16 +15,14 @@ import (
 	"time"
 )
 
-func holdHTTPGate(t *testing.T, slots int) *admissionGate {
+func holdHTTPGate(t *testing.T, g *admissionGate, slots int) {
 	t.Helper()
-	g := newReadGate()
 	for range slots {
 		if !g.acquire(t.Context()) {
 			t.Fatal("cannot fill admission gate")
 		}
 		t.Cleanup(g.release)
 	}
-	return g
 }
 
 func waitHTTPGate(t *testing.T, g *admissionGate, active, waiting int) {
@@ -72,8 +70,13 @@ func (b unreadGateBody) Read(p []byte) (int, error) {
 }
 
 func TestAdmissionHTTP1AbandonedBody(t *testing.T) {
+	t.Run("read", func(t *testing.T) { testAbandonedGate(t, newReadGate(), 112, 3500*time.Millisecond) })
+	t.Run("status", func(t *testing.T) { testAbandonedGate(t, newStatusGate(), 64, 150*time.Millisecond) })
+}
+
+func testAbandonedGate(t *testing.T, g *admissionGate, active int, limit time.Duration) {
 	x := setupPair(t)
-	g := holdHTTPGate(t, 96)
+	holdHTTPGate(t, g, active)
 	h := x.a.limit(func(http.ResponseWriter, *http.Request, localBudget) error {
 		t.Error("abandoned request reached application work")
 		return nil
@@ -87,10 +90,10 @@ func TestAdmissionHTTP1AbandonedBody(t *testing.T) {
 		close(done)
 	}))
 	t.Cleanup(srv.Close)
-	const limit, margin = 3500 * time.Millisecond, 500 * time.Millisecond
+	const margin = 500 * time.Millisecond
 	timeout := time.After(limit + margin)
 	c := gateHTTPClient(t, srv, "/abandon", "{}")
-	waitHTTPGate(t, g, 96, 1)
+	waitHTTPGate(t, g, active, 1)
 	ctx := <-started
 	if err := c.Close(); err != nil {
 		t.Fatal("cannot close queued client")
@@ -113,14 +116,15 @@ func TestAdmissionHTTP1AbandonedBody(t *testing.T) {
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.active != 96 || g.waiting.Len() != 0 {
+	if g.active != active || g.waiting.Len() != 0 {
 		t.Fatal("abandoned request left the gate occupied")
 	}
 }
 
 func TestAdmissionHTTP1SlowWrite(t *testing.T) {
 	x := setupPair(t)
-	g := holdHTTPGate(t, 95)
+	g := newReadGate()
+	holdHTTPGate(t, g, 111)
 	var progress atomic.Uint64
 	h := x.a.limit(func(w http.ResponseWriter, r *http.Request, _ localBudget) error {
 		if r.URL.Path == "/next" {
@@ -148,7 +152,7 @@ func TestAdmissionHTTP1SlowWrite(t *testing.T) {
 		t.Fatal("slow response did not start")
 	}
 	next := gateHTTPClient(t, srv, "/next", "")
-	waitHTTPGate(t, g, 96, 1)
+	waitHTTPGate(t, g, 112, 1)
 	until := time.Now().Add(time.Second)
 	for {
 		n := progress.Load()
@@ -160,12 +164,12 @@ func TestAdmissionHTTP1SlowWrite(t *testing.T) {
 			t.Fatal("no blocked HTTP write observed")
 		}
 	}
-	waitHTTPGate(t, g, 96, 1)
+	waitHTTPGate(t, g, 112, 1)
 	if slow.Close() != nil || next.SetReadDeadline(time.Now().Add(time.Second)) != nil {
 		t.Fatal("cannot close slow client or bound the next response")
 	}
 	if line, err := bufio.NewReader(next).ReadString('\n'); err != nil || line != "HTTP/1.1 204 No Content\r\n" {
 		t.Fatal("next request did not receive the slow writer's slot")
 	}
-	waitHTTPGate(t, g, 95, 0)
+	waitHTTPGate(t, g, 111, 0)
 }

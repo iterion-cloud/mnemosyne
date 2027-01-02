@@ -26,7 +26,7 @@ func newProxyPool(t *testing.T, idle int) *proxyPool {
 	case 0:
 		return nil
 	case observeServicePool:
-		return &proxyPool{idle: 64, service: true}
+		return &proxyPool{idle: 112, service: true}
 	case 2, 64:
 		return &proxyPool{idle: idle}
 	default:

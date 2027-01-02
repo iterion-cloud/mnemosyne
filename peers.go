@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"regexp"
 	"strings"
@@ -24,7 +25,7 @@ const (
 	statusLimit        = 4096
 	statusAllowTimeout = 3 * time.Second
 	statusDenyTimeout  = 4 * time.Second
-	statusIdlePerHost  = 64
+	statusIdlePerHost  = federatedReads // retain one wave per sponsor
 	decisionWindow     = 5 * time.Second
 	clockMargin        = time.Second
 )
@@ -48,6 +49,7 @@ type peerConfig struct {
 type sponsorPeer struct {
 	host, token string
 	client      *http.Client
+	recovery    *statusRecovery
 }
 
 type peers struct {
@@ -79,7 +81,13 @@ func statusClient(exchange string) (*http.Client, bool) {
 	if !ok {
 		return nil, false
 	}
-	client.Transport.(*http.Transport).MaxIdleConnsPerHost = statusIdlePerHost
+	tr := client.Transport.(*http.Transport)
+	tr.MaxIdleConnsPerHost = statusIdlePerHost
+	// A dial may outlive its request. Keep room for a second wave while
+	// the first is still opening. Neither the handler nor idle limit grows.
+	tr.MaxConnsPerHost = 2 * federatedReads
+	tr.DialContext = (&net.Dialer{Timeout: statusDialTimeout}).DialContext
+	tr.TLSHandshakeTimeout = statusDialTimeout
 	return client, true
 }
 
@@ -104,7 +112,7 @@ func loadPeers(path string) (*peers, error) {
 			return nil, badPeers
 		}
 		hosts[s.Host], used[digest] = true, true
-		p.sponsors[s.Origin] = sponsorPeer{s.Host, token, h}
+		p.sponsors[s.Origin] = sponsorPeer{host: s.Host, token: token, client: h, recovery: new(statusRecovery)}
 	}
 	for _, c := range cfg.Callers {
 		raw, err := hex.DecodeString(privateLine(c.DigestFile))
@@ -135,7 +143,8 @@ func (p sponsorPeer) confirm(ctx context.Context, check statusRequest, start tim
 	// The same request may still report a refusal after the positive budget
 	// expires. Neither deadline moves the start of the decision window.
 	allowUntil := start.Add(statusAllowTimeout)
-	ctx, cancel := context.WithDeadline(ctx, start.Add(statusDenyTimeout))
+	parent := ctx
+	ctx, cancel := context.WithDeadline(parent, start.Add(statusDenyTimeout))
 	defer cancel()
 	deadline, _ := ctx.Deadline() // includes an earlier caller deadline
 	if ctx.Err() != nil || !time.Now().Before(allowUntil) {
@@ -148,7 +157,7 @@ func (p sponsorPeer) confirm(ctx context.Context, check statusRequest, start tim
 	req.Header.Set("Authorization", "Bearer "+p.token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Cache-Control", "no-store")
-	resp, err := p.client.Do(req)
+	resp, err := p.statusResponse(parent, req, start, cancel)
 	if err != nil {
 		return unavailable
 	}

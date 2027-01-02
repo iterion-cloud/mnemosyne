@@ -62,7 +62,7 @@ func TestBilateralReader(t *testing.T) {
 	roots.AddCert(b.Certificate())
 	tr := p.sponsors[g.Sponsor].client.Transport.(*http.Transport)
 	reader, ok := federation.PeerHTTPClient("")
-	if !ok || tr.MaxIdleConnsPerHost != 64 || reader.Transport.(*http.Transport).MaxIdleConnsPerHost != 0 {
+	if !ok || tr.MaxIdleConnsPerHost != 112 || reader.Transport.(*http.Transport).MaxIdleConnsPerHost != 0 {
 		t.Fatal("wrong status or reader connection pool")
 	}
 	tr.TLSClientConfig.RootCAs = roots

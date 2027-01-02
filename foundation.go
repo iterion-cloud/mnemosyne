@@ -24,8 +24,52 @@ func (f foundation) Update(fn func(Tx) error) error {
 	return err
 }
 func (t transaction) Get(k string) ([]byte, error) { return t.tr.Get(fdb.Key(k)).Get() }
-func (t transaction) Put(k string, v []byte)       { t.tr.Set(fdb.Key(k), v) }
-func (t transaction) Delete(k string)              { t.tr.Clear(fdb.Key(k)) }
+
+// Only the sponsor knows these four keys before checking the registry.
+// Issue the normal (non-snapshot) reads together, then resolve each one
+// in policy order. A retry constructs a fresh set inside the new callback.
+type statusReads struct {
+	Tx
+	pending [4]struct {
+		key   string
+		value fdb.FutureByteSlice
+	}
+}
+
+func prefetchStatus(tx Tx, sponsor, id string) *statusReads {
+	t, ok := tx.(transaction)
+	if !ok {
+		return nil
+	}
+	r := &statusReads{Tx: tx}
+	for i, k := range [...]string{schemaKey, epochKey, epochPrefix + sponsor, decisionPrefix + id} {
+		r.pending[i].key = k
+		r.pending[i].value = t.tr.Get(fdb.Key(k))
+	}
+	return r
+}
+
+func (r *statusReads) Get(key string) ([]byte, error) {
+	for i, p := range r.pending {
+		if p.key == key && p.value != nil {
+			r.pending[i].value = nil
+			return p.value.Get()
+		}
+	}
+	// This includes the actual epoch reservation on an epoch mismatch.
+	return r.Tx.Get(key)
+}
+
+func (r *statusReads) cancelPending() {
+	for _, p := range r.pending {
+		if p.value != nil {
+			p.value.Cancel()
+		}
+	}
+}
+
+func (t transaction) Put(k string, v []byte) { t.tr.Set(fdb.Key(k), v) }
+func (t transaction) Delete(k string)        { t.tr.Clear(fdb.Key(k)) }
 func (t transaction) Range(begin, end string, limit int) ([]Row, error) {
 	pairs, err := t.tr.GetRange(fdb.KeyRange{Begin: fdb.Key(begin), End: fdb.Key(end)}, fdb.RangeOptions{Limit: limit}).GetSliceWithError()
 	if err != nil {

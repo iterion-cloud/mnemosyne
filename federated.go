@@ -1,9 +1,11 @@
 package mnemosyne
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -125,9 +127,24 @@ func decodeFederated(r *http.Request, limit int64, dst any) bool {
 	return err == nil && int64(len(data)) <= limit && strictjson.Decode(data, dst)
 }
 
+// Only this closed, string-only schema uses the fast path. Re-encoding
+// must reproduce every byte (including field names and delimiters).
+// strictjson also rejects a literal replacement character. Always fall
+// back on the original input, never a partially decoded value.
+func decodeStatus(data []byte, dst *statusRequest) bool {
+	var check statusRequest
+	if dst != nil && json.Unmarshal(data, &check) == nil &&
+		!bytes.Contains(data, []byte("\uFFFD")) && bytes.Equal(data, pack(check)) {
+		*dst = check
+		return true
+	}
+	return strictjson.Decode(data, dst)
+}
+
 func (f federated) status(w http.ResponseWriter, r *http.Request, budget localBudget) error {
 	var check statusRequest
-	if !decodeFederated(r, statusLimit, &check) || !name.MatchString(check.Request) {
+	data, err := io.ReadAll(io.LimitReader(r.Body, statusLimit+1))
+	if err != nil || len(data) > statusLimit || !decodeStatus(data, &check) || !name.MatchString(check.Request) {
 		return invalid
 	}
 	g := check.Agreement
@@ -137,7 +154,7 @@ func (f federated) status(w http.ResponseWriter, r *http.Request, budget localBu
 		return unauthorized
 	}
 	var checked time.Time
-	err := budget.run(r.Context(), false, func() error {
+	err = budget.run(r.Context(), false, func() error {
 		return f.DB.Update(func(tx Tx) error {
 			checked = time.Now().UTC()
 			return sponsored(tx, f.origin, g, checked)

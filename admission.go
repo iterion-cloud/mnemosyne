@@ -101,7 +101,7 @@ func currentEpoch(tx Tx) (current, previous string, err error) {
 // followed by the immutable agreement. Withdrawal replaces it with retired.
 // Reading this same key on every attempt makes concurrent withdrawals conflict
 // with the origin's receipt write.
-func decision(tx Tx, local, id string, now time.Time) (agreement, []byte, error) {
+func decision(tx Tx, local, id string, now time.Time, expected *agreement) (agreement, []byte, error) {
 	if err := checkEpoch(tx, local); err != nil {
 		return agreement{}, nil, err
 	}
@@ -112,15 +112,23 @@ func decision(tx Tx, local, id string, now time.Time) (agreement, []byte, error)
 	if err != nil {
 		return agreement{}, nil, err
 	}
+	if len(row) <= 32 {
+		return agreement{}, nil, admissionDenied
+	}
+	// registerAgreement stores the canonical encoding. An exact match
+	// still needs the ID and lifetime checks on every transaction attempt.
+	if expected != nil && expected.ID == id && expected.active(now) && bytes.Equal(row[32:], pack(*expected)) {
+		return *expected, row[:32], nil
+	}
 	var g agreement
-	if len(row) <= 32 || !strictjson.Decode(row[32:], &g) || g.ID != id || !g.active(now) {
+	if !strictjson.Decode(row[32:], &g) || g.ID != id || !g.active(now) {
 		return agreement{}, nil, admissionDenied
 	}
 	return g, row[:32], nil
 }
 
 func accepted(tx Tx, origin, id string, digest [32]byte, now time.Time) (agreement, error) {
-	g, stored, err := decision(tx, origin, id, now)
+	g, stored, err := decision(tx, origin, id, now, nil)
 	if err != nil {
 		return agreement{}, err
 	}
@@ -138,7 +146,14 @@ func accepted(tx Tx, origin, id string, digest [32]byte, now time.Time) (agreeme
 }
 
 func sponsored(tx Tx, sponsor string, g agreement, now time.Time) error {
-	local, stored, err := decision(tx, sponsor, g.ID, now)
+	// Invalid IDs must still go through checkEpoch before any denial.
+	if citation.ValidOrigin(g.ID) && citation.ValidOrigin(sponsor) {
+		if reads := prefetchStatus(tx, sponsor, g.ID); reads != nil {
+			defer reads.cancelPending()
+			tx = reads
+		}
+	}
+	local, stored, err := decision(tx, sponsor, g.ID, now, &g)
 	if err != nil {
 		return err
 	}

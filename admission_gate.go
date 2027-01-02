@@ -8,32 +8,38 @@ import (
 )
 
 const (
-	// Keep the total number of reads held by one replica at 144. With 128
-	// readers on a survivor, 32 wait behind the 96 active requests.
-	federatedReads   = 96
-	federatedPending = 144 - federatedReads
+	// Keep the total at 224. A full queue fits in one more wave
+	// when all active readers finish before the queue deadline.
+	federatedReads   = 112
+	federatedPending = 224 - federatedReads
 	federatedStatus  = 64
 	admissionWait    = 3500 * time.Millisecond
+
+	// This queue consumes part of the caller's existing status deadline.
+	// Allow a burst of 176 requests in total, shared by all callers.
+	statusPending = 176 - federatedStatus
+	statusWait    = 150 * time.Millisecond
 )
 
 // Each replica queues requests, not identities or decisions. A slot covers
 // the handler, including its writes, but not a subsequent HTTP buffer flush.
-// The status route uses a separate gate with no waiting room.
+// Each route has its own queue and wait limit.
 type admissionGate struct {
 	mu         sync.Mutex
 	active     int
 	waiting    list.List // *admissionWaiter, in arrival order
 	maxActive  int
 	maxWaiting int
+	maxWait    time.Duration
 	observe    func(context.Context, admissionExit, time.Duration) // optional, outside mu
 }
 
 func newReadGate() *admissionGate {
-	return &admissionGate{maxActive: federatedReads, maxWaiting: federatedPending}
+	return &admissionGate{maxActive: federatedReads, maxWaiting: federatedPending, maxWait: admissionWait}
 }
 
 func newStatusGate() *admissionGate {
-	return &admissionGate{maxActive: federatedStatus}
+	return &admissionGate{maxActive: federatedStatus, maxWaiting: statusPending, maxWait: statusWait}
 }
 
 type admissionWaiter struct {
@@ -77,7 +83,7 @@ func (g *admissionGate) acquire(ctx context.Context) bool {
 		return false
 	}
 	start := time.Now()
-	w := &admissionWaiter{ready: make(chan struct{}), deadline: start.Add(admissionWait), canceled: ctx.Done()}
+	w := &admissionWaiter{ready: make(chan struct{}), deadline: start.Add(g.maxWait), canceled: ctx.Done()}
 	entry := g.waiting.PushBack(w)
 	g.mu.Unlock()
 

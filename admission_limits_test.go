@@ -148,7 +148,7 @@ func TestAdmissionRouteBudgets(t *testing.T) {
 		var waiting atomic.Int32
 		release := make(chan struct{})
 		// After the barrier, avoid turning a test of A's capacity into
-		// a simultaneous burst of 96 requests against a single B.
+		// a simultaneous burst of 112 requests against a single B.
 		sponsor := make(chan struct{}, 64)
 		unblock := sync.OnceFunc(func() { close(release) })
 		client.Transport = peerRoundTrip(func(r *http.Request) (*http.Response, error) {
@@ -161,20 +161,20 @@ func TestAdmissionRouteBudgets(t *testing.T) {
 		var wg sync.WaitGroup
 		defer wg.Wait()
 		defer unblock()
-		for range 96 {
+		for range 112 {
 			wg.Go(func() { checkF2Read(t, queryF2(h, x.g, "visit", f2Read()), revision) })
 		}
 		synctest.Wait()
-		if waiting.Load() != 96 {
+		if waiting.Load() != 112 {
 			t.Fatalf("outgoing requests=%d", waiting.Load())
 		}
-		// Check the other routes while the 97th read waits. Advancing
+		// Check the other routes while the 113th read waits. Advancing
 		// the clock to the queue deadline would expire every peer call.
 		queued := make(chan *httptest.ResponseRecorder, 1)
 		go func() { queued <- queryF2(h, x.g, "visit", f2Read()) }()
 		synctest.Wait()
-		if waiting.Load() != 96 || len(queued) != 0 {
-			t.Fatal("97th read did not wait")
+		if waiting.Load() != 112 || len(queued) != 0 {
+			t.Fatal("113th read did not wait")
 		}
 		// The missing status payload must reach the status handler (400), while
 		// a valid local health check still reaches the local API (204).
@@ -191,7 +191,7 @@ func TestAdmissionRouteBudgets(t *testing.T) {
 		unblock()
 		wg.Wait()
 		checkF2Read(t, <-queued, revision)
-		if waiting.Load() != 97 || x.calls.Load() != 97 {
+		if waiting.Load() != 113 || x.calls.Load() != 113 {
 			t.Fatal("expected one status call per admitted read")
 		}
 	})
@@ -203,11 +203,6 @@ func TestAdmissionStatusRouteCapacity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		x := setupPair(t)
 		h := x.b.handler()
-		request := func() *http.Request {
-			r := httptest.NewRequest("POST", statusPath, bytes.NewReader(pack(newCheck(x.g))))
-			r.Header.Set("Authorization", "Bearer "+x.a.sponsors[x.g.Sponsor].token)
-			return r
-		}
 		blocked := make(chan struct{}, 64)
 		resume := make(chan struct{})
 		unblock := sync.OnceFunc(func() { close(resume) })
@@ -217,7 +212,7 @@ func TestAdmissionStatusRouteCapacity(t *testing.T) {
 		for range 64 {
 			wg.Go(func() {
 				w := httptest.NewRecorder()
-				h.ServeHTTP(&slowF2Writer{w, blocked, resume}, request())
+				h.ServeHTTP(&slowF2Writer{w, blocked, resume}, x.statusProbe())
 				if w.Code != 200 {
 					t.Errorf("held status returned %d", w.Code)
 				}
@@ -227,21 +222,131 @@ func TestAdmissionStatusRouteCapacity(t *testing.T) {
 		if len(blocked) != 64 {
 			t.Fatalf("held %d status responses, want 64", len(blocked))
 		}
+		send := func(ctx context.Context) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, x.statusProbe().WithContext(ctx))
+			return w
+		}
 		start := time.Now()
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, request())
-		checkGateRefusal(t, w, 429)
-		if time.Since(start) != 0 {
-			t.Fatal("65th status request waited for a slot")
+		checkGateRefusal(t, send(t.Context()), 429)
+		if time.Since(start) != 150*time.Millisecond {
+			t.Fatal("65th status request did not wait for the status deadline")
+		}
+
+		// A canceled waiter frees one position, even while every writer stalls.
+		ctx, cancel := context.WithCancel(t.Context())
+		canceled := make(chan *httptest.ResponseRecorder, 1)
+		go func() { canceled <- send(ctx) }()
+		pending := make(chan *httptest.ResponseRecorder, 112)
+		for range 111 {
+			go func() { pending <- send(t.Context()) }()
+		}
+		synctest.Wait()
+		start = time.Now()
+		checkGateRefusal(t, send(t.Context()), 429)
+		cancel()
+		checkGateRefusal(t, <-canceled, 429)
+		go func() { pending <- send(t.Context()) }()
+		synctest.Wait()
+		if time.Since(start) != 0 || len(pending) != 0 {
+			t.Fatal("overflow waited or replacement was refused")
 		}
 		// The mismatched origin must reach the independent read handler.
 		checkGateRefusal(t, queryF2(h, x.g, "visit", f2Read()), 403)
+		time.Sleep(149 * time.Millisecond)
+		f2Admin(t, x.b.DB, "", "federation", "withdraw", x.g.ID)
 		unblock()
 		wg.Wait()
-		w = httptest.NewRecorder()
-		h.ServeHTTP(w, request())
-		if w.Code != 200 {
-			t.Fatal("sponsor slot not reusable")
+		for range 112 {
+			checkGateRefusal(t, <-pending, 403)
+		}
+		checkGateRefusal(t, send(t.Context()), 403)
+	})
+}
+
+func (x *pairFixture) statusProbe() *http.Request {
+	r := httptest.NewRequest("POST", statusPath, bytes.NewReader(pack(newCheck(x.g))))
+	r.Header.Set("Authorization", "Bearer "+x.a.sponsors[x.g.Sponsor].token)
+	return r
+}
+
+// Model the part of a status transaction that cannot be interrupted by
+// canceling the HTTP context. Do not hold the in-memory store's mutex.
+type stalledStatusStore struct {
+	Store
+	started chan struct{}
+	release chan struct{}
+}
+
+func (s stalledStatusStore) Update(fn func(Tx) error) error {
+	s.started <- struct{}{}
+	<-s.release
+	return s.Store.Update(fn)
+}
+
+func TestAdmissionStatusStalledTransactions(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		x := setupPair(t)
+		db := stalledStatusStore{x.b.DB, make(chan struct{}, 17), make(chan struct{})}
+		x.b.DB = db
+		gate := newStatusGate()
+		h := x.b.limit(x.b.status, gate)
+		send := func(ctx context.Context) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, x.statusProbe().WithContext(ctx))
+			return w
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		stalled := make(chan *httptest.ResponseRecorder, 16)
+		for range 16 {
+			go func() { stalled <- send(ctx) }()
+		}
+		synctest.Wait()
+		cancel()
+		synctest.Wait()
+		checkRouteGate(t, gate, 16, 0)
+		if len(db.started) != 16 {
+			t.Fatal("expected sixteen blocked transactions")
+		}
+		start := time.Now()
+		local := make(chan *httptest.ResponseRecorder, 48)
+		for range 48 {
+			go func() { local <- send(t.Context()) }()
+		}
+		synctest.Wait()
+		checkRouteGate(t, gate, 64, 0)
+		queued := make(chan *httptest.ResponseRecorder, 112)
+		for range 112 {
+			go func() { queued <- send(t.Context()) }()
+		}
+		synctest.Wait()
+		checkRouteGate(t, gate, 64, 112)
+		checkGateRefusal(t, send(t.Context()), 429)
+		if time.Since(start) != 0 {
+			t.Fatal("177th status request waited despite a full queue")
+		}
+		for range 112 {
+			checkGateRefusal(t, <-queued, 429)
+		}
+		checkRouteGate(t, gate, 64, 0)
+		if time.Since(start) != 150*time.Millisecond {
+			t.Fatal("status queue did not expire first")
+		}
+		for range 48 {
+			checkGateRefusal(t, <-local, 429)
+		}
+		if time.Since(start) != 250*time.Millisecond || len(db.started) != 16 {
+			t.Fatal("local waits started extra work or exceeded their budget")
+		}
+		checkRouteGate(t, gate, 16, 0)
+		time.Sleep(time.Until(start.Add(10 * time.Second)))
+		close(db.release)
+		for range 16 {
+			checkGateRefusal(t, <-stalled, 503)
+		}
+		checkRouteGate(t, gate, 0, 0)
+		if send(t.Context()).Code != 200 || len(db.started) != 17 || time.Since(start) != 10*time.Second {
+			t.Fatal("status service did not recover when the transactions returned")
 		}
 	})
 }

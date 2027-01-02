@@ -107,7 +107,9 @@ func TestAdmissionSilentSponsor(t *testing.T) {
 		client := x.a.sponsors[x.g.Sponsor].client
 		upstream := client.Transport
 		client.Transport = peerRoundTrip(func(r *http.Request) (*http.Response, error) {
-			attempts.Add(1)
+			if attempts.Add(1) > 112 {
+				return upstream.RoundTrip(r)
+			}
 			<-r.Context().Done()
 			return nil, r.Context().Err()
 		})
@@ -123,29 +125,35 @@ func TestAdmissionSilentSponsor(t *testing.T) {
 			synctest.Wait()
 			return done
 		}
-		active := wave(96)
-		checkRouteGate(t, gate, 96, 0)
-		queued := wave(48)
-		checkRouteGate(t, gate, 96, 48)
+		active := wave(112)
+		checkRouteGate(t, gate, 112, 0)
+		const pending = 112
+		queued := wave(pending)
+		checkRouteGate(t, gate, 112, pending)
 		checkGateRefusal(t, read(), 429)
-		if time.Since(start) != 0 || attempts.Load() != 96 {
+		if time.Since(start) != 0 || attempts.Load() != 112 {
 			t.Fatal("overflow waited or queued readers contacted B")
 		}
-		for range 48 {
+		for range pending {
 			checkGateRefusal(t, <-queued, 429)
 			if time.Since(start) != 3500*time.Millisecond {
 				t.Fatal("unexpected queue deadline")
 			}
 		}
-		checkRouteGate(t, gate, 96, 0)
-		for range 96 {
+		checkRouteGate(t, gate, 112, 0)
+		// The first waiters have expired, but the original requests still
+		// occupy all active slots. A later arrival can survive the outage.
+		late := wave(1)
+		checkRouteGate(t, gate, 112, 1)
+		for range 112 {
 			checkGateRefusal(t, <-active, 503)
 			if time.Since(start) != 4*time.Second {
 				t.Fatal("unexpected silent sponsor deadline")
 			}
 		}
+		checkF2Read(t, <-late, revision)
 		checkRouteGate(t, gate, 0, 0)
-		if attempts.Load() != 96 || commits.Load() != 0 {
+		if attempts.Load() != 113 || commits.Load() != 1 || x.calls.Load() != 1 {
 			t.Fatal("unexpected retry or read receipt during outage")
 		}
 
@@ -154,7 +162,7 @@ func TestAdmissionSilentSponsor(t *testing.T) {
 		f2Admin(t, x.b.DB, "", "federation", "withdraw", x.g.ID)
 		checkGateRefusal(t, read(), 403)
 		checkRouteGate(t, gate, 0, 0)
-		if x.calls.Load() != 2 || commits.Load() != 1 {
+		if x.calls.Load() != 3 || commits.Load() != 2 {
 			t.Fatal("unexpected sponsor calls or read receipts after recovery")
 		}
 	})

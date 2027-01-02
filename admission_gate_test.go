@@ -15,7 +15,7 @@ func TestAdmissionGateObserver(t *testing.T) {
 			why  admissionExit
 			wait time.Duration
 		}
-		g := &admissionGate{active: 95, maxActive: 96, maxWaiting: 1}
+		g := &admissionGate{active: 95, maxActive: 96, maxWaiting: 1, maxWait: admissionWait}
 		events := make(chan event, 2)
 		g.observe = func(ctx context.Context, why admissionExit, wait time.Duration) {
 			// A diagnostic callback must be able to take the gate lock.
@@ -50,9 +50,8 @@ func TestAdmissionGateObserver(t *testing.T) {
 }
 
 func TestAdmissionGateFIFO(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newReadGate()
-		if g.maxWaiting != 48 || g.maxActive != 96 {
+	check := func(t *testing.T, g *admissionGate, active, pending int) {
+		if g.maxWaiting != pending || g.maxActive != active {
 			t.Fatal("unexpected admission limits")
 		}
 		ctx, cancel := context.WithCancel(t.Context())
@@ -60,12 +59,12 @@ func TestAdmissionGateFIFO(t *testing.T) {
 		if g.acquire(ctx) || g.active != 0 {
 			t.Fatal("already canceled request took a slot")
 		}
-		for range 96 {
+		for range active {
 			if !g.acquire(t.Context()) {
 				t.Fatal("unexpected early refusal")
 			}
 		}
-		order := make(chan int, 49)
+		order := make(chan int, pending+1)
 		add := func(id int) {
 			go func() {
 				if g.acquire(t.Context()) {
@@ -76,38 +75,40 @@ func TestAdmissionGateFIFO(t *testing.T) {
 			}()
 			synctest.Wait()
 		}
-		for i := range 48 {
+		for i := range pending {
 			add(i)
 		}
 		start := time.Now()
-		if g.acquire(t.Context()) || !time.Now().Equal(start) || g.waiting.Len() != 48 {
+		if g.acquire(t.Context()) || !time.Now().Equal(start) || g.waiting.Len() != pending {
 			t.Fatal("overflow should fail immediately")
 		}
-		for i := range 49 {
+		for i := range pending + 1 {
 			g.release()
 			if i == 0 {
-				// A reader that just completed tries again immediately.
-				add(48)
+				// A client that just completed tries again immediately.
+				add(pending)
 			}
 			if got := <-order; got != i {
 				t.Fatalf("admitted %d, want %d", got, i)
 			}
 		}
-		if g.active != 96 || g.waiting.Len() != 0 {
+		if g.active != active || g.waiting.Len() != 0 {
 			t.Fatal("wrong number of occupied slots after direct handoffs")
 		}
-		for range 96 {
+		for range active {
 			g.release()
 		}
 		if g.active != 0 {
 			t.Fatal("slot leak")
 		}
-	})
+	}
+	synctest.Test(t, func(t *testing.T) { check(t, newReadGate(), 112, 112) })
+	synctest.Test(t, func(t *testing.T) { check(t, newStatusGate(), 64, 112) })
 }
 
 func TestAdmissionGateCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 2}
+		g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 2, maxWait: admissionWait}
 		ctx, cancel := context.WithCancel(t.Context())
 		first, second := make(chan bool, 1), make(chan bool, 1)
 		go func() { first <- g.acquire(ctx) }()
@@ -140,7 +141,7 @@ func TestAdmissionGateCancellation(t *testing.T) {
 func TestAdmissionGateHandoff(t *testing.T) {
 	for _, expire := range []bool{false, true} {
 		synctest.Test(t, func(t *testing.T) {
-			g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 2}
+			g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 2, maxWait: admissionWait}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
 			w := &admissionWaiter{ready: make(chan struct{}), deadline: time.Now().Add(admissionWait), canceled: ctx.Done()}
@@ -167,7 +168,7 @@ func TestAdmissionGateHandoff(t *testing.T) {
 
 func TestAdmissionGateReleaseRace(t *testing.T) {
 	for range 100 {
-		g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 1}
+		g := &admissionGate{active: 96, maxActive: 96, maxWaiting: 1, maxWait: admissionWait}
 		ctx, cancel := context.WithCancel(t.Context())
 		var wg sync.WaitGroup
 		wg.Go(func() {
@@ -181,5 +182,63 @@ func TestAdmissionGateReleaseRace(t *testing.T) {
 		if g.active != 95 || g.waiting.Len() != 0 {
 			t.Fatal("unbalanced cancellation")
 		}
+	}
+}
+
+// Fixed arrivals, independent of the number of successes or refusals.
+// Model 128 direct requests arriving just before one or two origins each
+// send their maximum of 112 checks. All share one gate, with no reservations.
+func TestStatusBursts(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		gate          func() *admissionGate
+		direct, first int
+	}{
+		{"previous", func() *admissionGate {
+			return &admissionGate{maxActive: 64, maxWaiting: 48, maxWait: 150 * time.Millisecond}
+		}, 112, 0},
+		{"current", newStatusGate, 128, 48},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				g := tc.gate()
+				for _, origins := range []int{1, 2} {
+					burst := func(n int) <-chan bool {
+						out := make(chan bool, n)
+						for range n {
+							go func() {
+								ok := g.acquire(t.Context())
+								if ok {
+									time.Sleep(10 * time.Millisecond)
+									g.release()
+								}
+								out <- ok
+							}()
+						}
+						synctest.Wait()
+						return out
+					}
+					start := time.Now()
+					groups := []<-chan bool{burst(128)}
+					for range origins {
+						groups = append(groups, burst(112))
+					}
+					for i, group := range groups {
+						served := 0
+						for range cap(group) {
+							if <-group {
+								served++
+							}
+						}
+						if want := []int{tc.direct, tc.first, 0}[i]; served != want {
+							t.Fatalf("group %d served %d, want %d", i, served, want)
+						}
+					}
+					if time.Since(start) > 30*time.Millisecond || g.active != 0 || g.waiting.Len() != 0 {
+						t.Fatal("burst did not drain within three waves")
+					}
+				}
+			})
+		})
 	}
 }
