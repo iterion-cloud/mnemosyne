@@ -6,132 +6,245 @@
   <meta name="color-scheme" content="light dark">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="x-dns-prefetch-control" content="off">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha384-/RTBebmuNu2aLlEZEcqIQbTgW78Cz7P3LqhJZJyeLYAMDtBldF1MfEpMHT37qYO4'; style-src 'sha384-EkrrERBVlUe0z0kupaPJPj58pXzNkGFD+sd5gimGpXh196lbLKK7i5mbw9VF8ds0'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src data:">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha384-xcVgfdJveflTO8zUfj3xu2ItUWJEWsdpZPX06j4c/imfLy4OL8Pfn6CLTLwwywB1'; style-src 'sha384-u7JFACdVYTil0YjJYZgL2KQNPJfNq0ks0e9e02Zwes9KUW+rYZvS5/dhRfk0RrYX'; connect-src 'none'; base-uri 'none'; form-action 'none'; img-src data:">
   <meta name="description" content="Rejoignez votre espace de travail avec les deux adresses fournies par votre organisation.">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23bca7ff'/%3E%3Crect x='4' y='6' width='24' height='20' rx='8' fill='%23292544'/%3E%3Cpath d='M10 13v5m12-5v5' stroke='%23a8ffe1' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <title>Rejoindre votre espace · Virtual Office</title>
   <style>
     :root {
-      --paper: #f7f6f0; --surface: #fffefa; --ink: #162f32; --text: #415758;
-      --rule: #d3d9d2; --outline: #869592; --sea: #006453; --accent: #c7512c;
-      --soft: #d7eee1; --shadow: #e3e7df; --error: #a33020; --focus: #704ec2;
-      --apricot: #ff916a; --mint: #a0debb; --sky: #cee3f6; --sun: #f9c760;
-      --banner: #143f3c; --pale: #d1e5da;
-      font: 100%/1.5 Lato, "Segoe UI", system-ui, sans-serif;
-      color: var(--ink); background: var(--paper);
+      color-scheme: light dark;
+      --paper: light-dark(#fbf9f2, #151426);
+      --card: light-dark(#fffefa, #23213b);
+      --ink: light-dark(#232041, #faf6ea);
+      --text: light-dark(#525065, #c8c6df);
+      --rule: light-dark(#dedbd9, #43405e);
+      --field: light-dark(#938fa2, #8985a4);
+      --accent: light-dark(#5942c8, #bba8ff);
+      --accent-paper: light-dark(#eeeaff, #38305e);
+      --button: light-dark(#563dc7, #beaaff);
+      --on-button: light-dark(white, #21183d);
+      --mint: light-dark(#14695b, #97ebcc);
+      --mint-paper: light-dark(#d5f7ea, #1d443e);
+      --error: light-dark(#a03020, #ffae99);
+      --focus: light-dark(#1262ba, #98d7ff);
+      --glow: light-dark(#af99ff38, #7757db3d);
+      --halo: light-dark(#8fddc833, #3fbeab19);
+      --shadow: light-dark(#342c6e10, #07061436);
+      --line: light-dark(#252246, #15132a);
+      --scene-ink: light-dark(#332e58, #e1d9ff);
+      --sky: light-dark(#c7e5ff, #585290);
+      --cloud: light-dark(#fffefa, #9891d4);
+      --hills: light-dark(#7ddabc, #357c85);
+      --valley: light-dark(#269579, #265767);
+      --ray: light-dark(#f6a335, #ffd36d);
+      font: 100%/1.53 Lato, "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
     }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --paper: #102324; --surface: #182f30; --ink: #f6f6ed; --text: #c2d3d1;
-        --rule: #425c5a; --outline: #8ca4a2; --sea: #9ce7c7; --accent: #ff9a79;
-        --soft: #254a40; --shadow: #0b1b1b; --error: #ffaf94; --focus: #e6b7ff;
-        --apricot: #ee8766; --mint: #85d0ab; --sky: #94bed8; --sun: #f9c760;
-        --banner: #1d443e;
-      }
-    }
+    :root:has(#theme-light:checked) { color-scheme: light }
+    :root:has(#theme-dark:checked) { color-scheme: dark }
     * { box-sizing: border-box }
     [hidden] { display: none !important }
-    body, p, h1, h2, h3, ol { margin: 0 }
-    body { padding: 0 5vw 3rem }
-    header, main { max-width: 70rem; margin-inline: auto }
-    header, .brand, .privacy, .row, button, .intro, .prompt-top { display: flex; align-items: center }
-    header { padding: 1.65rem 0; justify-content: space-between; border-bottom: 1px solid var(--rule) }
-    .brand { gap: .75rem; font-size: 1.31rem; letter-spacing: -.04em; font-weight: 900 }
-    .brand svg { width: 2rem; height: 2rem }
-    .privacy { gap: .5rem; color: var(--text); font-weight: 600; font-size: .94rem }
-    .icon { width: 1.2em; height: 1.2em; flex: none; fill: none; stroke: currentColor;
-      stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
-    .intro { justify-content: space-between; gap: 5%; margin: clamp(2.3rem, 5vw, 4.65rem) 0 }
-    .welcome { width: 45% }
-    .eyebrow { color: var(--sea); font-weight: 800; font-size: .81rem; text-transform: uppercase;
-      letter-spacing: .14em; display: flex; gap: .75rem; align-items: center }
-    .eyebrow::before { content: ""; height: 2px; width: 2rem; background: currentColor }
-    h1 { margin: 1rem 0 1.25rem; font: 400 clamp(3rem, 5.65vw, 4.85rem)/1 Georgia, serif;
-      letter-spacing: -.055em; text-wrap: balance }
-    h1 span { color: var(--accent) }
-    .lead { max-width: 26rem; font-size: 1.18rem; color: var(--text); text-wrap: pretty }
-    .scene { display: block; width: 95%; max-width: 27rem; margin: 1.7rem 0 0 }
-    .card { border: 1px solid var(--rule); border-radius: 1.6rem; width: 50%;
-      background: var(--surface); padding: clamp(1.45rem, 3vw, 2.45rem);
-      box-shadow: 0 5px 0 var(--shadow) }
-    h2 { font-size: 1.62rem; letter-spacing: -.035em; line-height: 1.2; text-wrap: balance }
-    .steps { list-style: none; margin-top: 1.75rem; padding: 0 }
-    .step { position: relative; padding-left: 3rem; padding-bottom: 1.8rem }
+    body, p, h1, h2, h3, ol, fieldset { margin: 0 }
+    body {
+      min-height: 100vh;
+      padding: 0 5vw 3.2rem;
+      background: radial-gradient(ellipse 42% 42% at 79% 31%, var(--glow), transparent),
+                  radial-gradient(ellipse 38% 36% at 20% 62%, var(--halo), transparent);
+    }
+    header, main { max-width: 71rem; margin-inline: auto }
+    header, .brand, .theme, .theme label, .row, button, .eyebrow, .prompt-top {
+      display: flex; align-items: center;
+    }
+    header { padding: 1.25rem 0; justify-content: space-between; flex-wrap: wrap; gap: .75rem; border-bottom: 1px solid var(--rule) }
+    .brand { gap: .65rem; font-size: 1.42rem; letter-spacing: -.03em; font-weight: 900; line-height: 1.1 }
+    .brand svg { width: 2.6rem; height: auto; overflow: visible }
+    .icon {
+      width: 1.24em; height: 1.24em; flex: none; fill: none; stroke: currentColor;
+      stroke-width: 1.85; stroke-linejoin: round; stroke-linecap: round;
+    }
+    .theme {
+      border: 1px solid var(--rule); border-radius: .9rem; padding: .23rem;
+      background: var(--card); min-inline-size: 0;
+    }
+    .theme label {
+      position: relative; gap: .4rem; border-radius: .66rem; font-size: .88rem;
+      font-weight: 700; justify-content: center; border: 2px solid transparent;
+      padding: calc(.54rem - 2px) calc(.78rem - 2px);
+      line-height: 1.2; color: var(--text); cursor: pointer;
+    }
+    .theme label:hover { color: var(--accent) }
+    .theme label:has(:checked) { color: var(--accent); border-color: currentColor; background: var(--accent-paper) }
+    .theme label:has(:focus-visible), :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
+    .theme input {
+      position: absolute; width: 100%; height: 100%; margin: 0; inset: 0; opacity: 0; cursor: pointer;
+    }
+    .intro {
+      display: grid; grid-template-columns: minmax(0, .93fr) minmax(0, 1fr);
+      align-items: center; gap: 5%; margin: clamp(2.6rem, 4vw, 3.75rem) 0;
+    }
+    .eyebrow {
+      gap: .72rem; color: var(--mint); font: bold .79rem/1.3 "SFMono-Regular", Consolas, monospace;
+      text-transform: uppercase; letter-spacing: .1em;
+    }
+    .eyebrow::before {
+      content: ""; width: .56rem; height: .56rem; border-radius: 50%;
+      background: var(--mint); box-shadow: 0 0 0 .28rem var(--mint-paper); margin-left: .3rem;
+    }
+    h1 {
+      font-size: clamp(2.85rem, 5.55vw, 4.9rem); font-weight: 900; line-height: 1.03;
+      letter-spacing: -.035em; margin: 1.15rem 0 1.65rem; text-wrap: balance;
+    }
+    h1 span { color: var(--accent); display: inline-block; position: relative }
+    h1 svg { position: absolute; left: 0; bottom: -.215em; width: 100%; height: .21em; fill: var(--ray) }
+    .lead { max-width: 25em; font-size: clamp(1.11rem, 1.42vw, 1.24rem); color: var(--text); text-wrap: pretty }
+    .scene { display: block; width: 98%; max-width: 31rem; margin-top: 1.5rem; height: auto; overflow: visible }
+    .night { display: none }
+    :root:has(#theme-dark:checked) .night { display: inline }
+    :root:has(#theme-dark:checked) .day { display: none }
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(#theme-light:checked)) .night { display: inline }
+      :root:not(:has(#theme-light:checked)) .day { display: none }
+    }
+    .card {
+      background: var(--card); border: 1px solid var(--rule); border-radius: 1.8rem;
+      padding: clamp(1.45rem, 3vw, 2.4rem); box-shadow: 0 2px 3px var(--shadow), 0 20px 55px var(--shadow);
+    }
+    h2 { font-size: 1.72rem; font-weight: 900; line-height: 1.2; letter-spacing: -.022em; text-wrap: balance }
+    .steps { padding: 0; list-style: none; margin-top: 1.65rem }
+    .step { position: relative; padding: 0 0 1.55rem 3.15rem }
     .step:last-child { padding-bottom: 0 }
-    .step:not(:last-child)::after { content: ""; position: absolute; width: 1px;
-      background: var(--rule); left: 1rem; top: 2.45rem; bottom: .45rem }
-    .num { position: absolute; left: 0; top: 0; display: grid; place-items: center;
-      width: 2rem; height: 2rem; font-weight: 800; font-size: .94rem; border-radius: 50%;
-      background: var(--surface); border: 1px solid var(--outline); color: var(--text) }
-    [aria-current="step"] .num { color: var(--surface); border-color: var(--sea); background: var(--sea) }
-    .done .num { color: var(--sea); border-color: var(--soft); background: var(--soft) }
-    h3 { font-size: 1.17rem; line-height: 2rem; letter-spacing: -.02em }
-    .step p { margin-top: .25rem; color: var(--text); text-wrap: pretty }
-    .row { margin-top: 1rem; gap: .625rem; flex-wrap: wrap }
-    input, button { font: inherit; margin: 0; min-height: 3rem; border-radius: .7rem }
-    input { min-width: 0; flex: 1 1 12rem; border: 1px solid var(--outline);
-      padding: .6rem .8rem; color: var(--ink); background: var(--surface); font-size: 1rem }
-    input::placeholder { opacity: 1; color: var(--text) }
-    input[aria-invalid="true"] { border-color: var(--error) }
+    .step:not(:last-child)::after {
+      content: ""; position: absolute; top: 2.5rem; left: 1.05rem; bottom: .4rem;
+      border-left: 2px dotted var(--rule);
+    }
+    .num {
+      position: absolute; top: 0; left: 0; display: grid; place-items: center;
+      width: 2.15rem; height: 2.15rem; border: 1px solid var(--rule); border-radius: .76rem;
+      color: var(--text); font-weight: 900; font-size: 1rem;
+    }
+    [aria-current="step"] .num { color: var(--on-button); background: var(--button); border-color: var(--button) }
+    .done .num {
+      display: flex; justify-content: center; align-items: center; font-size: 0;
+      color: var(--mint); background: var(--mint-paper); border-color: var(--mint-paper);
+    }
+    .done .num::before {
+      content: ""; width: .73rem; height: .39rem; border: solid currentColor;
+      border-width: 0 0 .16rem .16rem; transform: translateY(-.1rem) rotate(-45deg);
+    }
+    h3 { font-size: 1.18rem; font-weight: 800; letter-spacing: -.02em; line-height: 2.15rem }
+    .step p { margin-top: .2rem; color: var(--text); text-wrap: pretty }
+    .row { margin-top: .92rem; gap: .65rem; flex-wrap: wrap }
+    .step input, button { margin: 0; min-height: 3.1rem; font: inherit; border-radius: .8rem }
+    .step input {
+      min-width: 0; flex: 1 1 11rem; color: var(--ink); background: var(--card);
+      border: 1px solid var(--field); padding: .7rem .8rem; font-size: 1rem;
+    }
+    .step input::placeholder { opacity: 1; color: var(--text) }
+    .step input[aria-invalid="true"] { border-color: var(--error) }
     #private { -webkit-text-security: disc }
-    button { cursor: pointer; border: 1px solid transparent; background: var(--sea);
-      color: var(--surface); font-weight: 800; padding: .55rem 1rem; justify-content: center;
-      gap: .55rem; flex: 1 0 auto }
-    button:hover { filter: brightness(1.1) }
-    :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
-    .quiet { font-size: .94rem; background: transparent; padding: 0 .35rem; min-height: 2.75rem;
-      color: var(--sea); text-decoration: underline; text-underline-offset: .2em; flex: none }
-    .host { font-weight: 800; color: var(--sea); overflow-wrap: anywhere }
-    .step .error { color: var(--error); margin-top: .75rem; font-weight: 600 }
+    button {
+      flex: 1 0 auto; justify-content: center; gap: .55rem; background: var(--button); color: var(--on-button);
+      border: 1px solid transparent; font-weight: 800; padding: .55rem 1rem; cursor: pointer;
+    }
+    button:not(.quiet):hover { box-shadow: 3px 4px var(--ray) }
+    .quiet {
+      flex: none; min-height: 2.75rem; padding: 0 .35rem; font-size: .94rem;
+      text-decoration: underline; text-underline-offset: .21em; color: var(--accent); background: transparent;
+    }
+    .quiet:hover { text-decoration-thickness: 2px }
+    .host { font-weight: 800; color: var(--accent); overflow-wrap: anywhere }
+    .step .error { margin-top: .68rem; color: var(--error); font-weight: 700 }
     .error:empty, .status:empty { display: none }
-    .notice { margin-top: 1.6rem; border-top: 1px solid var(--rule); padding-top: 1.1rem;
-      color: var(--text); font-size: .94rem }
-    .notice, .prompt-top { display: flex; gap: .65rem; align-items: flex-start }
-    .notice svg { margin-top: .16rem }
-    .assistant { border-radius: 1.6rem; padding: 1.9rem clamp(1.5rem, 3.2vw, 2.6rem);
-      background: var(--banner); color: white; display: grid; grid-template-columns: 2.7fr 4fr;
-      gap: 5%; align-items: center }
-    .prompt-top { align-items: center; margin-bottom: .65rem }
-    .prompt-top svg { color: #a7e8c1; width: 1.65rem; height: 1.65rem }
-    .assistant h2 { font-size: 1.45rem }
-    .assistant p { color: var(--pale) }
-    .assistant .prompt { color: white; overflow-wrap: anywhere }
+    .notice {
+      display: flex; align-items: flex-start; gap: .6rem; color: var(--mint);
+      border-top: 1px solid var(--rule); padding-top: 1.1rem; margin-top: 1.5rem; font-size: .95rem; text-wrap: pretty;
+    }
+    .notice svg { margin-top: .15rem }
+    .assistant {
+      display: grid; grid-template-columns: 2.4fr 4fr; gap: 6%; align-items: center; color: #fffdf5;
+      padding: 1.95rem clamp(1.5rem, 3.2vw, 2.65rem); background: #282346; border-radius: 1.8rem;
+      box-shadow: inset 0 0 0 1px #afa5ff47;
+    }
+    .prompt-top { gap: .66rem; margin-bottom: .65rem }
+    .prompt-top svg { color: #fee084; width: 1.65rem; height: 1.65rem }
+    .assistant h2 { font-size: 1.46rem }
+    .assistant p { color: #d7d1ef }
+    .assistant .prompt { color: white; overflow-wrap: anywhere; font-size: 1.03rem }
     .assistant .row { margin-top: .8rem }
-    #copy { flex: none; min-height: 2.75rem; font-size: .96rem; background: #d6f5dd; color: #153f39 }
+    #copy { flex: none; min-height: 2.78rem; font-size: .96rem; background: #bcf6df; color: #212139 }
     #copy:focus-visible { outline-color: #ffcc78 }
-    .status { font-size: .94rem }
+    .status { font-size: .94rem; overflow-wrap: anywhere }
+    #timeout:not(:empty) { margin-top: 1rem }
     noscript p { margin-bottom: 1rem }
-    @media (max-width: 64rem) {
-      .welcome { width: 41% }
-      .card { width: 54% }
+    @media (prefers-reduced-motion: no-preference) {
+      button { transition: box-shadow .15s, transform .15s }
+      button:not(.quiet):hover { transform: translate(-1px,-1px) }
+      .parcel { transition: transform .42s cubic-bezier(.2,.8,.36,1.35); transform-origin: 88px 121px }
+      .scene:hover .parcel { transform: translate(4px,-12px) rotate(9deg) }
+      .spark { transform-box: fill-box; transform-origin: center; transition: transform .42s ease }
+      .scene:hover .spark { transform: rotate(90deg) scale(1.18) }
+    }
+    @media (max-width: 62rem) {
+      body { padding-inline: 4vw }
+      .intro { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 3.5% }
       .assistant { grid-template-columns: 1fr 1.25fr }
     }
-    @media (max-width: 49rem) {
-      header, main { max-width: 35rem }
+    @media (max-width: 51rem) {
+      header, main { max-width: 36rem }
       header { padding: 1rem 0 }
       .intro, .assistant { display: block }
-      .intro { margin: 1.8rem 0 }
-      .card, .welcome { width: auto }
-      .welcome { margin-bottom: 1.75rem }
-      h1 { font-size: clamp(2.6rem, 9.75vw, 3.45rem); margin: .75rem 0 }
-      .lead { font-size: 1.06rem }
-      .scene { display: none }
-      .assistant > div + div { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #61827b }
+      .intro { margin: 2rem 0 }
+      .welcome {
+        display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+        column-gap: .35rem; margin-bottom: 1.7rem;
+      }
+      .eyebrow, .lead { grid-column: 1 / -1 }
+      h1 { font-size: clamp(2.06rem, 8.7vw, 3.25rem); margin: .85rem 0 1.3rem }
+      .lead { max-width: none; font-size: 1.05rem }
+      .scene { grid-area: 2 / 2; align-self: center; width: 100%; margin: 0 }
+      .assistant > div + div { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #615a83 }
     }
-    @media (max-width: 30rem) {
-      body { padding-inline: 4vw }
-      .brand { font-size: 1.08rem; gap: .45rem }
-      .brand svg { width: 1.65rem }
-      .privacy { font-size: .85rem; gap: .35rem }
-      .step { padding-left: 2.55rem; padding-bottom: 1.4rem }
-      .card, .assistant { padding: 1.25rem 1.1rem; border-radius: 1.15rem }
-      .steps { margin-top: 1.25rem }
+    @media (max-width: 37rem) {
+      .brand { font-size: 1.17rem; gap: .5rem }
+      .brand svg { width: 2.12rem }
+      .theme label { min-width: 2.38rem; min-height: 2.35rem; padding: calc(.45rem - 2px) }
+      .theme svg { width: 1.3rem; height: 1.3rem }
+      .theme span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+      .step { padding-bottom: 1.25rem; padding-left: 2.55rem }
+      .num { width: 1.88rem; height: 1.88rem; border-radius: .67rem }
+      h3 { line-height: 1.88rem }
+      .step:not(:last-child)::after { top: 2.24rem; left: .92rem }
+      .card, .assistant { border-radius: 1.32rem; padding: 1.4rem 1.15rem }
+      .steps { margin-top: 1.3rem }
       .step .row button:not(.quiet) { flex-basis: 100% }
-      .step .row { gap: .5rem }
+      .step .row { gap: .55rem }
       .assistant h2 { font-size: 1.3rem }
     }
+    @media (max-width: 23rem) {
+      .brand { font-size: 1.03rem }
+      .brand svg { width: 1.9rem }
+      .welcome { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr) }
+      .card, .assistant { padding-inline: 1rem }
+      .step { padding-left: 2.15rem }
+      .num { width: 1.64rem; height: 1.64rem }
+      h2 { font-size: 1.5rem }
+    }
+    /* Keep the guide readable on browsers predating light-dark() or :has(). */
+    @supports not ((color: light-dark(black, white)) and selector(:has(input))) {
+      :root {
+        color-scheme: light; --paper: #fbf9f2; --card: #fffefa; --ink: #232041; --text: #525065;
+        --accent: #5942c8; --button: #563dc7; --on-button: white; --mint: #14695b; --mint-paper: #d5f7ea;
+        --rule: #dedbd9; --field: #938fa2; --focus: #1262ba; --error: #a03020; --ray: #f6a335;
+        --line: #252246; --scene-ink: #332e58; --sky: #c7e5ff; --cloud: #fffefa; --hills: #7ddabc; --valley: #269579;
+      }
+      .theme { display: none }
+    }
     @media (forced-colors: active) {
-      [aria-current="step"] .num { outline: 2px solid Highlight }
+      [aria-current="step"] .num { outline: 2px solid Highlight; outline-offset: -2px }
+      .theme label { border-color: Canvas }
+      .theme label:has(:checked) { border-color: Highlight }
+      .theme label:has(:focus-visible) { outline-color: Highlight }
       button { border-color: ButtonText }
     }
   </style>
@@ -139,49 +252,133 @@
 <body>
   <header>
     <div class="brand">
-      <svg aria-hidden="true" viewBox="0 0 36 36">
-        <path d="M1 4h15v14A15 15 0 0 1 1 4Z" fill="var(--sea)"/>
-        <path d="M20 4h15a15 15 0 0 1-15 14Z" fill="var(--accent)"/>
-        <path d="M1 19a15 15 0 0 1 15 15A15 15 0 0 1 1 19Z" fill="var(--accent)"/>
-        <path d="M20 34a15 15 0 0 1 15-15 15 15 0 0 1-15 15Z" fill="var(--sea)"/>
+      <svg aria-hidden="true" viewBox="0 0 46 46" fill="none" stroke="#262346" stroke-width="2.6" stroke-linecap="round">
+        <path d="M23 15V6" stroke="var(--scene-ink)"/>
+        <circle cx="23" cy="5" r="4" fill="#ffb553"/>
+        <rect x="1" y="21" width="44" height="12" rx="5" fill="#bba9ff"/>
+        <rect x="5" y="11" width="36" height="30" rx="11" fill="#bba9ff"/>
+        <rect x="10" y="17" width="26" height="17" rx="7" fill="#262346"/>
+        <path d="M17 23v4m12-4v4" stroke="#a2ffe4" stroke-width="3.7"/>
+        <path d="M21 28q2 2.5 4 0" stroke="#a2ffe4" stroke-width="1.5"/>
       </svg>
       Virtual Office
     </div>
-    <p class="privacy">
-      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
-      Page publique
-    </p>
+    <fieldset id="themes" class="theme" aria-label="Thème d’affichage" hidden>
+      <label title="Suivre le système">
+        <input type="radio" name="theme" id="theme-system" autocomplete="off" checked>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2.5"/><path d="M12 17v4m-5 0h10"/></svg>
+        <span>Système</span>
+      </label>
+      <label title="Thème clair">
+        <input type="radio" name="theme" id="theme-light" autocomplete="off">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+        <span>Clair</span>
+      </label>
+      <label title="Thème sombre">
+        <input type="radio" name="theme" id="theme-dark" autocomplete="off">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20.8 13.3A9 9 0 0 1 10.7 3.2a9 9 0 1 0 10.1 10.1Z"/></svg>
+        <span>Sombre</span>
+      </label>
+    </fieldset>
   </header>
   <main>
     <div class="intro">
       <div class="welcome">
         <p class="eyebrow">Guide de démarrage</p>
-        <h1>Rejoindre<br> votre espace<span>.</span></h1>
-        <p class="lead">Demandez à votre organisation l’adresse de son serveur et votre lien privé. Vous y trouverez les salons, la mémoire partagée et les outils auxquels vous avez accès.</p>
-        <svg class="scene" aria-hidden="true" viewBox="0 0 476 198" fill="none" stroke="var(--ink)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M13 163h445M306 173h53M401 173h19M64 174h55" opacity=".5"/>
-          <path d="M180 163V58a51 51 0 0 1 102 0v105Z" fill="var(--sky)"/>
-          <path d="M190 163V59a41 41 0 0 1 82 0v104Z" fill="var(--paper)"/>
-          <circle cx="245" cy="65" r="16" stroke="none" fill="var(--sun)"/>
-          <path d="M191 108q19-22 41-6t40-14v75h-81Z" stroke="none" fill="var(--soft)"/>
-          <path d="M190 105q19-19 42-3t40-14M190 127q35 13 54-4t28-9"/>
-          <path d="M190 163V59q1-25 16-33L155 47q-17 8-17 33v107Z" fill="var(--mint)"/>
-          <path d="M149 147V83q0-20 11-27l19-9v87Zm0 10 30-13v12l-30 14Z"/>
-          <circle cx="151" cy="119" r="4" fill="var(--ink)"/>
-          <path d="M190 163h82l55 28H210" fill="var(--sun)" stroke="none"/>
-          <path d="M187 163h85l55 28h-68M190 163l20 27M222 182h31"/>
-          <path d="M40 143c15-46 67-10 54-50-8-26-42 5 1 7 11 1 22-4 33-10M304 78q34 3 35 33c1 24 15 26 44 14" stroke-dasharray="4 7"/>
-          <g transform="translate(24 43) rotate(-12 36 23)">
-            <rect width="72" height="46" rx="5" fill="var(--apricot)"/>
-            <path d="m2 44 26-23m42 23L44 21M2 3l34 25L70 3"/>
+        <h1>Rejoindre<br> <span>mon espace.<svg aria-hidden="true" viewBox="0 0 360 17" preserveAspectRatio="none"><path d="M1 12C63 0 241-4 345 6c16 2 17 7 11 8C263 6 97 6 8 16q-11 0-7-4Z"/></svg></span></h1>
+        <p class="lead">Avec l’adresse du serveur et le lien privé fournis par votre équipe, retrouvez vos salons, la mémoire partagée et les outils du projet.</p>
+        <svg class="scene" aria-hidden="true" viewBox="0 0 510 262" fill="none" stroke="var(--line)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+          <defs>
+            <clipPath id="window"><path d="M104 212V104a78 78 0 0 1 156 0v108Z"/></clipPath>
+            <path id="star" d="M0-15Q1-2 13 0 1 2 0 15-1 2-13 0-1-2 0-15Z"/>
+          </defs>
+          <path d="M10 212h480m-427 17h59m307 5h20m-163 11h81" stroke="var(--scene-ink)" opacity=".65" stroke-width="2"/>
+          <ellipse cx="273" cy="227" rx="115" ry="9" stroke="none" fill="var(--accent)" opacity=".19"/>
+
+          <!-- The office door looks out onto a valley, by day or by night. -->
+          <path d="M96 212V105a92 92 0 0 1 184 0v107Z" fill="#7764cf"/>
+          <path d="M91 212V104a91 91 0 0 1 182 0v108Z" fill="#c6b8ff"/>
+          <g clip-path="url(#window)">
+            <path d="M101 25h162v190H101Z" stroke="none" fill="var(--sky)"/>
+            <g class="day">
+              <circle cx="189" cy="72" r="22" fill="#ffd46a" stroke-width="2"/>
+              <path d="M189 42v-6m25 14 5-5m-57 5-5-5m63 28h7" stroke-width="2.3"/>
+            </g>
+            <g class="night">
+              <path d="M194 48a24 24 0 1 0 19 36 27 27 0 0 1-19-36Z" fill="#fff1ba" stroke-width="2"/>
+              <use href="#star" transform="translate(225 61) scale(.5)" stroke="none" fill="#fff7c0"/>
+              <path d="M143 63h1m17 18h1m59-39h1m17 43h1m-78-43h1" stroke="#fff" stroke-width="3.5"/>
+            </g>
+            <path d="M95 115h99c0-10-10-16-22-13-3-15-26-17-31-1-10-7-21-3-25 5-14-4-21 1-21 9Zm115-17h64V77q-10-3-14 3c-6-10-24-9-27 6-14-1-20 1-23 12Z" fill="var(--cloud)" stroke-width="1.8"/>
+            <path d="M91 175c69-58 81-17 116-21 29-3 45-36 79-31v100H91Z" fill="var(--hills)"/>
+            <path d="M89 212c66-12 97-53 133-38 28 11 33 4 53-4v48H89Z" fill="var(--valley)"/>
+            <path d="M105 176q7-15 18-21m14-7 14-4" stroke-width="2"/>
           </g>
-          <g transform="translate(325 27)">
-            <path d="M0 11Q0 0 11 0h66q11 0 11 11v30q0 11-11 11H39L18 68V52h-7Q0 52 0 41Z" fill="var(--mint)"/>
-            <path d="M19 18h50M19 33h26"/>
+          <path d="M104 212V104a78 78 0 0 1 156 0v108Z"/>
+          <path d="M103 212 65 249h187l44-37Z" fill="#ffbd61"/>
+          <path d="M74 241h175m-145-29-33 34m38-18h47" stroke-width="2"/>
+          <path d="M108 212V102q0-43 34-65L79 59Q36 76 36 123v121l64-25Z" fill="#7664cf"/>
+          <path d="M100 217V105q0-39 33-65L74 61Q33 78 33 122v123Z" fill="#c6b8ff"/>
+          <path d="M44 195v-72q0-37 34-51l25-9q-14 19-14 44v70Zm0 14 45-19v19l-45 19Z" fill="#ac96fb"/>
+          <path d="m51 144 25-43m-25 64 28-46" stroke="#d7ccff" stroke-width="4"/>
+          <circle cx="83" cy="159" r="7" fill="#ffcb64"/>
+
+          <!-- A small courier carrying the invitation. -->
+          <path d="M253 187q-14 28-34 25l-14-1m84-17 21 24" stroke-width="20"/>
+          <path d="M253 187q-14 28-34 25l-14-1m84-17 21 24" stroke="#9984ed" stroke-width="14"/>
+          <path d="M214 210q-2-14-15-15c-10-1-16 5-17 17l-2 15q1 10 16 6l12-5q12-4 6-18Z" fill="#ffe89b"/>
+          <path d="M191 197q-1 23-5 33" stroke-width="2.2"/>
+          <path d="m298 214 8-7q13-9 24 4c13-2 27 3 28 12q1 9-12 9h-33q-18-1-15-18Z" fill="#ffe89b"/>
+          <path d="M300 225h57" stroke-width="2"/>
+          <g transform="rotate(-6 268 135)">
+            <path d="M240 132q-37 0-39 29l1 20q2 13 20 12h20Z" fill="#ff8967"/>
+            <path d="M206 150q9-8 23-4m-23 21 11-2" stroke-width="2.3"/>
+            <path d="M295 149q36 8 55-22" stroke-width="21"/>
+            <path d="M295 149q36 8 55-22" stroke-width="15" stroke="#9881eb"/>
+            <path d="M344 137q-13-14-7-30 3-7 9-2l3 5-2-15q-1-10 7-10 5 0 6 10l1 8 6-10q4-6 10-2 4 3 0 11l-4 9 6-2q8-2 8 6c-1 8-22 28-43 22Z" fill="#fffdf3"/>
+            <path d="M343 124q14-5 14-15m-20-20-7-8m18-6-2-9m14 13 5-9" stroke-width="2.4"/>
+            <path d="m250 129-19 18-4 32q-1 23 25 24h30q27-1 25-29l-7-31-18-14Z" fill="#bca7ff"/>
+            <path d="M233 182q5 14 30 14h20q17 0 23-15" stroke="#8c77d9" stroke-width="5"/>
+            <rect x="259" y="158" width="35" height="24" rx="7" fill="#fffdf3"/>
+            <path d="M267 166v8m8-5v5m8-9v9" stroke="#5d42ce" stroke-width="3.4"/>
+            <path d="M210 78q-17-2-17 18v12q1 14 17 13m112-43q20-2 20 16v9q0 17-17 17" fill="#ffbc5d"/>
+            <path d="M263 53V29" stroke-width="4"/>
+            <circle cx="263" cy="27" r="10" fill="#ffbd60"/>
+            <path d="M259 24q1-2 4-2" stroke="#fffdf6" stroke-width="2.2"/>
+            <rect x="205" y="48" width="126" height="96" rx="34" fill="#b9a2ff"/>
+            <rect x="205" y="48" width="126" height="87" rx="33" fill="#e1d8ff" stroke="none"/>
+            <path d="M205 86q0-38 34-38h58q34 0 34 37"/>
+            <path d="M218 68q6-10 18-11m7 0h7" stroke="#fffdf5" stroke-width="4"/>
+            <rect x="221" y="65" width="99" height="65" rx="25" fill="#292544"/>
+            <path d="M249 88v11m46-11v11" stroke="#a8ffe1" stroke-width="9"/>
+            <path d="M264 104q8 11 17 0" stroke="#a8ffe1" stroke-width="3.6"/>
+            <path d="M237 105h6m59 0h6" stroke="#ff9d90" stroke-width="4.3"/>
+            <path d="M245 156q-11 13-27 14" stroke-width="19"/>
+            <path d="M245 156q-11 13-27 14" stroke-width="13" stroke="#9881eb"/>
           </g>
-          <path d="M400 135q-39-21-26-35 3-4 11 3 14 12 15 32Zm5-1q-11-40 7-49 14 4 2 32Zm6 1q26-40 35-25 4 13-35 25Z" fill="var(--mint)"/>
-          <path d="m381 134 8 29h32l8-29Z" fill="var(--apricot)"/>
-          <path d="M388 143h22M113 15v20m-10-10h20M298 26v14m-7-7h14M446 56v17m-8-8h16"/>
+          <g transform="translate(145 129) rotate(-12 35 25)">
+            <g class="parcel">
+              <rect x="0" y="0" width="71" height="49" rx="7" fill="#99efd2"/>
+              <path d="M2 46 28 23m40 23L43 23M2 3l34 26L69 3"/>
+              <circle cx="36" cy="27" r="7" fill="#ffc85b"/>
+            </g>
+          </g>
+          <path d="M225 175q-1-10-10-12l-6-1q-5 0-5 5l-4 2q-5 6 0 10-1 6 8 8 14 2 17-12Z" fill="#fffdf3"/>
+          <path d="m203 167 6 3m-10 9 7 1" stroke-width="2.1"/>
+
+          <!-- The plant grows towards the window. -->
+          <path d="M437 179q-67-35-43-53 15-8 43 53Z" fill="#70d2af"/>
+          <path d="M436 177q-20-83 8-79 22 3-8 79Z" fill="#96e6c6"/>
+          <path d="M439 181q27-58 43-42 12 16-43 42Z" fill="#63c8a9"/>
+          <path d="M410 175h55l-8 37h-39Z" fill="#ff956e"/>
+          <rect x="406" y="171" width="62" height="10" rx="3" fill="#ffbe72"/>
+          <path d="m436 172 5-53m-12 51-25-30m42 31 25-25m-41 44h-6m20 0h6" stroke-width="2"/>
+          <g fill="#ffc966" stroke-width="2" stroke="var(--scene-ink)">
+            <use href="#star" x="30" y="43" class="spark"/>
+            <use href="#star" x="412" y="67" class="spark"/>
+            <use href="#star" x="371" y="170" class="spark"/>
+          </g>
+          <path d="M429 47h12m-6-6v12M14 71h8m-4-4v8m366-42h12m-6-6v12" stroke="var(--scene-ink)" stroke-width="2.5"/>
         </svg>
       </div>
 
@@ -191,7 +388,7 @@
           <li class="step" id="step-one">
             <span class="num" aria-hidden="true">1</span>
             <h3 id="server-title">Adresse du serveur</h3>
-            <p id="server-help">Saisissez uniquement <strong>https://</strong> et le nom de domaine, sans chemin.</p>
+            <p id="server-help">Entrez <strong>https://</strong> et le nom de domaine, sans chemin.</p>
             <div id="origin-group" hidden>
               <div class="row">
                 <input id="server" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="https://" aria-labelledby="server-title" aria-describedby="server-help server-error">
@@ -207,7 +404,7 @@
           <li class="step" id="step-two">
             <span class="num" aria-hidden="true">2</span>
             <h3 id="private-title">Lien privé</h3>
-            <p id="private-help">Utilisez le lien HTTPS complet fourni par votre organisation, sur ce même serveur.</p>
+            <p id="private-help">Collez le lien HTTPS complet reçu de votre équipe. Il doit pointer vers le même serveur.</p>
             <div id="link-group" hidden>
               <div class="row">
                 <input id="private" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Collez votre lien ici" aria-labelledby="private-title" aria-describedby="private-help link-error">
@@ -226,12 +423,12 @@
           <li class="step">
             <span class="num" aria-hidden="true">3</span>
             <h3>Sur votre serveur</h3>
-            <p>Connectez-vous au serveur dans un autre onglet et vérifiez l’équipe active avant de lire l’index des salons. Revenez ici pour ouvrir votre lien. Approuvez les changements sur votre poste avant toute installation.</p>
+            <p>Après connexion, le lien ouvre l’espace de votre équipe. Avec un ancien lien, ouvrez le serveur dans un autre onglet et vérifiez l’équipe active.</p>
           </li>
         </ol>
         <div class="notice">
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></svg>
-          <p>Le contrôle des adresses se fait ici, dans votre navigateur. Le lien seul ne donne aucun droit.</p>
+          <p>Votre navigateur vérifie les adresses. Le serveur contrôle vos droits.</p>
         </div>
         <p role="status" id="timeout" class="status"></p>
       </section>
@@ -242,7 +439,7 @@
           <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>
           <h2 id="assistant-title">Avec votre assistant</h2>
         </div>
-        <p>Partagez uniquement cette page publique. Gardez le lien privé, vos codes et vos mots de passe hors de la conversation.</p>
+        <p>Partagez uniquement cette page publique. Gardez le lien privé, vos codes et vos mots de passe pour vous. Validez toute installation sur votre poste.</p>
       </div>
       <div>
         <noscript><p>Ajoutez l’adresse publique de cette page, sans paramètre ni fragment, au message suivant.</p></noscript>
@@ -262,6 +459,7 @@
       "use strict";
       if (window.self !== window.top) return;
       const byId = id => document.getElementById(id);
+      byId("themes").hidden = false;
       const server = byId("server");
       const privateLink = byId("private");
       let origin = "";
